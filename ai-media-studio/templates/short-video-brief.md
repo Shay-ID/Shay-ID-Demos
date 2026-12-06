@@ -1,0 +1,33 @@
+# Short Video Production Brief
+
+- Working title:
+- Core question:
+- Audience takeaway:
+- Target duration:
+- One-sentence hook:
+- Source log:
+  - Claim:
+  - Source URL:
+  - What it supports:
+  - Confidence / caveat:
+- Script:
+  - Hook:
+  - Context:
+  - Escalation:
+  - Turning point:
+  - Resolution:
+  - Closing thought:
+- Visual beats (timestamp / visual / asset source / licence):
+- Narration pronunciation notes:
+- On-screen text:
+- Sound and music source/licence:
+- Title:
+- Description:
+- Source notes:
+- Thumbnail concept:
+- Fact-check completed by:
+- Asset rights checked by:
+- Final human approval:
+- Publish date:
+- 48-hour metrics:
+- 7-day metrics:
