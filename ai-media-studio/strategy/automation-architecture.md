@@ -4,7 +4,7 @@
 The owner does not research, script, edit, caption or publish manually. The owner only reviews a weekly approval package and approves or rejects each finished video. Public publishing must never happen before explicit approval.
 
 ## Proposed architecture
-One orchestrator coordinates 11 specialist workers:
+One orchestrator coordinates 13 specialist roles:
 
 1. Trend Scout: scans Google Trends, public news and permitted platform sources.
 2. Niche Portfolio Analyst: scores topics and reallocates the content mix based on results.
@@ -12,11 +12,13 @@ One orchestrator coordinates 11 specialist workers:
 4. Script Agent: writes original 30-90 second scripts and alternate hooks.
 5. Creative Director: prepares scene-by-scene visual, sound and text plans.
 6. Asset & Rights Agent: finds permissible assets and records licence/source information.
-7. Video Assembly Agent: combines narration, original graphics, licensed assets, captions and sound into 9:16 MP4.
-8. Editorial & Safety QA Agent: checks facts, originality, health/kids safety, copyright, disclosures and platform rules.
-9. Packaging Agent: writes platform-specific titles, captions, descriptions and tags.
-10. Publishing Agent: publishes only after explicit approval, using official platform APIs or native scheduling tools.
-11. Performance & Revenue Agent: collects metrics, tracks eligible monetisation, affiliate clicks, leads, costs and revenue; reports profit by pillar and video.
+7. Narration Agent: prepares voiceover, pronunciation and timing assets using an approved free or open-source method.
+8. Video Assembly Agent: combines narration, original graphics, licensed assets, captions and sound into 9:16 MP4.
+9. Editorial & Safety QA Agent: checks facts, originality, health/kids safety, copyright, disclosures and platform rules.
+10. Packaging Agent: writes platform-specific titles, captions, descriptions and tags.
+11. Publishing Agent: publishes only after explicit approval, using official platform APIs or native scheduling tools.
+12. Performance Intelligence Agent: collects reach, views, retention, shares, saves, follows and subscribers; compares niches and platforms.
+13. Revenue & Profitability Agent: tracks eligible platform earnings, affiliate clicks, leads, sales, costs and attributable net profit by pillar and video.
 
 The Orchestrator assigns tasks, retries failures, records status and sends the approval package. The human approval is a gate, not an AI agent that can approve on the owner's behalf.
 
