@@ -140,3 +140,40 @@ Phase 4: Add geography, performance and revenue analytics.
 Phase 5: Build course opportunity validation and PDF/course production.
 Phase 6: Select a sales platform, test checkout and add product analytics.
 Phase 7: Scale based on quality, audience response, unit economics and reliability.
+
+
+---
+
+# Clarification: Two Independent Business Engines
+
+The business has two distinct commercial engines. They may share the parent orchestration layer, research infrastructure, audience intelligence and analytics standards, but they do not share a mandatory content calendar or product funnel.
+
+## Engine A: Knowledge Media
+- The short-video channel exists first to publish genuinely interesting, useful, knowledge-led content and grow its own audience.
+- The videos are not primarily advertisements for courses.
+- Revenue is pursued through eligible platform monetization, sponsorships, brand partnerships and other suitable media opportunities as they become available.
+- The media team chooses topics based on audience interest, originality, retention potential, credibility and platform suitability.
+- A video may mention or promote a course only when there is a genuinely relevant product and the promotion benefits the viewer. This is optional, not a requirement.
+- The same approved master video is distributed to the selected platforms with platform-specific packaging where needed.
+
+## Engine B: Digital Learning Products
+- The course business independently researches, validates, creates and sells courses, workbooks, guides and other learning products.
+- A course does not need a video, video series or social campaign in order to exist.
+- Course opportunities are selected on learner need, demand, willingness-to-pay evidence, differentiation, credibility and commercial viability.
+- Where a course would benefit from promotion, the team may commission a separate promotional asset or identify an existing genuinely relevant media video. Do not force a course into unrelated editorial content.
+- Course sales, refunds, conversion and profit are measured independently from media monetization.
+
+## Shared parent, separate workflows
+The Master Orchestrator supervises both engines but keeps separate:
+- Editorial calendars and production queues.
+- Approval queues and release permissions.
+- Revenue streams, costs and profit reporting.
+- Audience/product hypotheses and performance metrics.
+- Brand positioning and customer journeys, unless a later approved strategy deliberately connects them.
+
+The shared intelligence layer may identify an audience need from media performance and suggest a course opportunity, or use course-market research to suggest a useful knowledge video. These are recommendations only. Each engine retains its own editorial/commercial decision process.
+
+## Media monetization reality check
+Platform revenue is conditional on country availability, account eligibility, policy compliance, qualified views and platform review. Do not forecast a fixed payment per view or assume that an English-language global audience automatically produces USD/EUR earnings. Track actual earnings by platform, country and eligible view metrics.
+
+For YouTube, track the current Partner Program thresholds and distinguish early fan-funding/shopping eligibility from full Shorts/ads revenue eligibility. For Meta, track the account's actual Professional Dashboard eligibility and available monetization products. Never promise a launch date or income level.
