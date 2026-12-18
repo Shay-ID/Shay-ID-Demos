@@ -177,3 +177,37 @@ The shared intelligence layer may identify an audience need from media performan
 Platform revenue is conditional on country availability, account eligibility, policy compliance, qualified views and platform review. Do not forecast a fixed payment per view or assume that an English-language global audience automatically produces USD/EUR earnings. Track actual earnings by platform, country and eligible view metrics.
 
 For YouTube, track the current Partner Program thresholds and distinguish early fan-funding/shopping eligibility from full Shorts/ads revenue eligibility. For Meta, track the account's actual Professional Dashboard eligibility and available monetization products. Never promise a launch date or income level.
+
+
+## Implementation decision: reduced multitasking agent team
+
+This section supersedes the earlier 13+2 specialist-agent count for implementation. The earlier roles remain capabilities, not separately deployed always-on agents.
+
+Deploy five multitasking specialists plus the Master Orchestrator:
+
+1. **Intelligence Agent:** trend scouting, global audience intelligence, niche/product opportunity scoring, competitor research, demand signals and source discovery.
+2. **Media Studio Agent:** story development, scripting, creative direction, visual planning, asset sourcing and rights metadata, narration, video assembly, captions and platform packaging.
+3. **Learning Product Agent:** product briefs, learner analysis, instructional design, course lessons, assessments, workbooks, accessible PDFs and draft sales pages.
+4. **Growth & Commerce Agent:** store listings, pricing tests, customer acquisition experiments, publishing tasks, customer delivery checks, analytics, attribution and revenue reporting.
+5. **Independent Quality & Compliance Agent:** fact verification, originality, copyright/licensing, accessibility, health/finance safeguards, platform compliance and release QA.
+6. **Master Orchestrator:** job queue, dependencies, scheduling, concurrency limits, retry policy, cost limits, audit events, alerts and approval enforcement.
+
+### Resource and reliability rules
+
+- Initial global concurrency limit: two substantial jobs.
+- Each invocation receives one bounded task and returns a structured result.
+- Use persistent job states: queued, running, needs_review, approved, rejected, failed, published and delivered.
+- Retry transient failures at most twice, then escalate.
+- Use idempotency keys to prevent duplicate uploads, listings and deliveries.
+- Apply per-task timeouts, daily model/API budgets and output limits.
+- Trigger work on schedules or queue events; do not keep agents continuously running.
+- The independent Quality & Compliance Agent must review outputs created by other agents.
+- No agent may approve its own public release, publish unapproved media or sell an unapproved product.
+
+### Browser-first implementation
+
+The owner is not required to install Python, Node.js, FFmpeg or a local database. Prefer hosted deployment and server-side JavaScript/TypeScript functions. The laptop is used for browser-based account setup, review and approval. Rendering must run on hosted infrastructure when required.
+
+Model API usage is separate from a ChatGPT subscription. Any model provider must have explicit spending caps and must not assume unlimited free inference.
+
+See `strategy/sunday-launch-implementation-plan.md` for the launch acceptance criteria, payment constraints, storefront comparison and owner setup tasks.
