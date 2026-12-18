@@ -70,3 +70,73 @@ Phase 4: Add analytics, revenue attribution and automated content-mix recommenda
 
 ## Security and reliability
 Use least-privilege permissions, 2FA, secrets, audit logs, rate limits and duplicate-post prevention. Do not scrape private data, automate likes/comments/follows, buy engagement or bypass platform restrictions.
+
+
+---
+
+# Global Media and Digital Products Expansion
+
+## Central command centre and parent controller
+The Master Orchestrator is the parent controller for all specialist agents. It assigns work, tracks dependencies, manages retries, maintains queues and presents decisions in one central dashboard. Specialist agents cannot independently publish videos or put products up for sale.
+
+The dashboard must include:
+1. Executive overview: pipeline status, videos awaiting approval, courses in progress, published items, failures and key metrics.
+2. Content calendar: topic, target regions, platforms, campaign/seasonal tag and status.
+3. Video approval queue: playable MP4, script, source log, asset/licence manifest, platform captions, QA report and approve/reject/request-changes controls.
+4. Course/product approval queue: audience problem, demand evidence, learning outcomes, course outline, complete PDF/course preview, sources, QA report and approve/revise/reject controls.
+5. Niche intelligence: demand, competition, differentiation, audience geography, commercial intent and confidence.
+6. Performance dashboard: views, engaged views, retention, shares, saves, followers/subscribers and country/pillar breakdowns.
+7. Revenue dashboard: actual platform earnings, product sales, affiliate revenue, refunds, costs and net profit. Keep estimates separate from actuals.
+8. System health: agent status, failed jobs, API quotas, rendering time, storage, retries and spend.
+9. Audit trail: versions, approval decisions, timestamps and publication/product IDs.
+
+Approval must be explicit, recorded and attributable. Silence, timeout or an agent's confidence never counts as approval.
+
+## Additional specialist agents
+Add two specialist roles to the existing 13-agent team:
+
+14. **Global Audience Intelligence Agent:** researches regional interests, cultural context, language, viewing patterns and actual performance across the US, UK, Canada, Europe, Australia, New Zealand and other markets. It must learn from evidence and avoid cultural stereotypes.
+
+15. **Digital Course Product Agent:** turns validated audience problems and credible subject matter into sellable mini-courses and downloadable products. It develops positioning, learning outcomes, curriculum, lessons, activities, assessments, worksheets, source notes and polished accessible PDF/workbook assets. It prepares a complete product preview and QA report for owner approval. It must not invent credentials, expertise or guaranteed outcomes.
+
+The Niche Portfolio Analyst should assess both video topics and course opportunities, including willingness-to-pay signals, competitor quality gaps, learner outcomes, credibility, production effort and risk.
+
+## Digital course/product pipeline
+1. Detect recurring audience problems, search intent or skill gaps from research, audience questions and market evidence.
+2. Validate demand, competing offers, differentiation and willingness-to-pay signals. Likes and views alone do not prove purchase intent.
+3. Check subject credibility, source quality, safety and whether qualified expert review is needed.
+4. Create a product brief: target learner, problem, realistic promise, prerequisites, scope, learning outcomes, format, price hypothesis and evidence.
+5. Design a focused course, commonly 3-5 modules/chapters with concise lessons, examples, practical activities and knowledge checks. Page count is a layout constraint, not a substitute for instructional design.
+6. Produce original supporting PDFs/workbooks, worksheets, checklists, templates and references where useful.
+7. Run instructional, factual, accessibility, originality, copyright, safety and commercial QA.
+8. Present the complete course package and draft sales-page copy in the owner's product approval queue.
+9. Only after approval, create the product listing. Verify checkout, delivery, refund terms and customer support route before promotion.
+10. Track visits, conversion, sales, refunds, learner feedback and net profit. Feed results back into niche selection.
+
+A course must deliver a meaningful outcome and stand on its own. It must not merely repackage video scripts. No fabricated testimonials, accreditation, certification, job, income or health promises.
+
+## Updated video and product approval packages
+**Video:** MP4 preview; script and source log; asset/licence manifest; platform-specific titles/captions; originality, safety and editorial QA; intended audience and publish plan; approve/reject/request changes.
+
+**Course/product:** opportunity evidence; target learner and outcomes; course outline and complete lesson content; PDF/workbook preview; sources and rights manifest; instructional, factual, accessibility and safety QA; draft sales page and price hypothesis; delivery/refund/support notes; approve/reject/request changes.
+
+## Global and commercial safeguards
+- Finance content is educational, not personalised investment advice. No get-rich-quick promises, guaranteed returns or undisclosed affiliate promotions.
+- Health content requires authoritative sources, cautious wording and qualified expert review for clinical claims. No diagnosis, treatment instructions, detox claims or unsupported gut-health claims.
+- Children's content remains a separate future brand/workstream with dedicated safeguarding and platform compliance.
+- Clearly label estimates and hypotheses; never present them as measured results.
+- AI assistance is acceptable; generic, repetitive, low-value mass production is not our target.
+- The zero-budget architecture must not assume unlimited AI inference, generative video, premium voice, compute or storage. Require owner approval before adding paid services.
+
+## Product platform selection
+Do not choose a course-sales platform until fees, country eligibility, payout methods, tax handling, file delivery, refund support and integrations have been compared. Keep product creation independent from any one sales platform until that decision is made.
+
+## Revised delivery phases
+Phase 0: Finalise brand, audience, account ownership and security.
+Phase 1: Build the central dashboard data model and video approval queue.
+Phase 2: Automate trend discovery, niche scoring, research, scripts, assets and rendering.
+Phase 3: Add official publishing integrations and verification.
+Phase 4: Add geography, performance and revenue analytics.
+Phase 5: Build course opportunity validation and PDF/course production.
+Phase 6: Select a sales platform, test checkout and add product analytics.
+Phase 7: Scale based on quality, audience response, unit economics and reliability.
