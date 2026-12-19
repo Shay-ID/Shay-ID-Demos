@@ -78,6 +78,14 @@ Preferred short-form duration: 30-60 seconds; usually no more than 90 seconds un
 - Never use fake engagement, engagement pods, bought followers, misleading hooks or mass duplicate uploads.
 - Keep native platform uploads clean; do not reuse another platform's watermark.
 
+## Platform link routing for product campaigns
+Do not assume a URL in every short-video caption is clickable.
+- **YouTube Shorts:** URLs in Shorts descriptions and comments are non-clickable. Use the channel profile link, an eligible clickable related-video link that leads to a long-form video with an external link, or a permitted brand-deal link where applicable. See YouTube's current link-sharing help page.
+- **Instagram Reels:** ordinary caption URLs are not a dependable clickable route. Use the profile Links area and Story Link stickers; share a product-specific Story when a Reel campaign is active. Account-specific paid or commerce link features must be verified before use.
+- **Facebook Reels:** use the Page's available website/action button and account-supported commerce features. Test any comment or caption link from a separate viewer account before treating it as a working conversion path.
+- Maintain one central landing page with tracked product destinations, but make each platform CTA explain the actual tap path (for example, "open our profile and tap the pregnancy guide link").
+- Measure profile visits, landing-page visits and product clicks separately so link friction is visible.
+
 ## Product engine
 The Learning Product Agent may create ebooks, guides, planners, spreadsheets, templates, workbooks and mini-courses. The product workflow is independent from the editorial calendar.
 
