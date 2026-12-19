@@ -7,7 +7,7 @@ test("creates a queued job for a supported capability", () => {
   const job = createJob({
     taskId: "task-001",
     idempotencyKey: "idem-001",
-    agentId: "intelligence",
+    agentId: "media_trend_intelligence",
     capability: "trend_discovery",
     objective: "Find current, source-backed story candidates."
   });
@@ -30,7 +30,7 @@ test("only owner can approve or reject", () => {
     taskId: "task-003",
     idempotencyKey: "idem-003",
     agentId: "media_studio",
-    capability: "scriptwriting",
+    capability: "original_scriptwriting",
     objective: "Draft an original script."
   });
   const running = transitionJob(job, "running", "master_orchestrator");
