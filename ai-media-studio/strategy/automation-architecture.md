@@ -1,3 +1,5 @@
+> **Implementation update (19 December 2026):** This document contains earlier architecture exploration. For implementation, the authoritative agent count and contracts are now in [agents/agent-specifications.md](../agents/agent-specifications.md): five multitasking specialist agents plus the Master Orchestrator. The integrated commercial model is in [media-commerce-operating-model.md](media-commerce-operating-model.md), and the 90-day scorecard is in [90-day-execution-scorecard.md](90-day-execution-scorecard.md). These newer documents supersede earlier 13+2 agent deployment language and the course-only product framing below.
+
 # Automation Architecture and Human Approval Gate
 
 ## Operating principle
