@@ -1,0 +1,13 @@
+{
+  "name": "media-commerce-agent-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic orchestration core for the AI Media & Commerce Network",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
