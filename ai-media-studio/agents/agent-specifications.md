@@ -1,189 +1,227 @@
-# Agent Specifications: Media & Commerce Network
+# Agent Specifications: Two Independent Production Pipelines
 
-## System topology
-One Master Orchestrator coordinates five bounded, multitasking specialist agents. The former specialist roles are capabilities inside these agents, not separate always-on agents.
+## Core design
+This business operates two independent production pipelines under one Master Orchestrator. They share infrastructure, security, analytics and owner approval, but not editorial queues or commercial assumptions.
 
-Global concurrency at launch: maximum two substantial jobs. Use event- or schedule-triggered invocations, not continuously running loops. Each task has a deadline, token/cost ceiling, input contract, output contract and idempotency key.
+**Media pipeline:** trend discovery -> trend/format validation -> original short-video production -> independent media QA -> owner approval -> manual or authorised publishing.
 
-## 1. Intelligence Agent
-### Responsibilities
-- Trend and breaking-story discovery from permitted sources.
-- Global audience and search-interest research.
-- Primary-source discovery and corroboration.
-- Competitor, marketplace and product-demand research.
-- Topic and product opportunity scoring.
-- Regional and cultural context.
-- Daily trend brief and weekly opportunity report.
+**Digital-product pipeline:** product-demand discovery -> product creation and bundling -> independent product QA -> owner approval -> manual or authorised listing.
 
-### Required output
-Structured candidate records with:
-- candidate_id, topic, vertical, detected_at, trend_window.
-- summary and proposed original angle.
-- source list with publisher, URL, publication time, source type and reliability notes.
-- primary-source status and independent corroboration.
-- uncertainty, conflicting claims and "as of" timestamp.
-- audience fit, originality, visual feasibility and risk scores.
-- product/affiliate relevance, if genuinely relevant.
-- recommendation: pursue, monitor or reject.
+**Product promotion branch:** approved digital product -> dedicated promotional-video creation -> media QA plus product-claim check -> owner approval -> publish with the approved product's tracked route.
 
-### Restrictions
-No private scraping, login bypass, fabricated trends, invented demand or unsupported sales estimates. Trend volume is not purchase intent.
+A product may be completely unrelated to the editorial videos. The media team must not force unrelated product links into trend videos.
 
-## 2. Media Studio Agent
-### Responsibilities
-- Develop original story angles, scripts and hooks.
-- Build narrative structure and visual storyboards.
-- Generate original graphics and motion plans.
-- Source permitted assets and record licences.
-- Prepare narration, captions, subtitles and platform packaging.
-- Assemble render-ready video projects or videos using approved hosted tools.
-- Adapt one master video for supported platforms.
+## Agent count
+Seven specialist agents plus one Master Orchestrator. This is a bounded, event-triggered architecture, not eight always-running bots.
 
-### Required output
+### 1. Media Trend Intelligence Agent
+**Mission:** identify trending short-video topics, formats, hooks and public-facing content patterns across selected niches and markets.
+
+Responsibilities:
+- Monitor permitted public sources, search trends, public platform surfaces and approved trend tools.
+- Detect fast-rising topics and recurring short-video formats.
+- Review public examples and record source URLs, creators, dates, visible engagement context and trend signals where available.
+- Distinguish a topic trend from a format trend and from a one-off viral post.
+- Score freshness, audience relevance, trend momentum, source credibility, visual potential, brand suitability and saturation.
+- Recommend original adaptation briefs, not copies.
+
+Required output:
+- trend_id, niche, topic/format, detected_at and trend window.
+- Example URLs and observed signals, with capture date and limitations.
+- What appears to be working: hook pattern, pacing, structure, format, audience question.
+- Independent angle and proposed script premise.
+- Evidence quality, uncertainty, rights risks and saturation score.
+- Recommendation: produce, monitor or reject.
+
+Restrictions:
+- No login bypass, private scraping or prohibited automated collection.
+- Do not infer precise views or engagement if the platform does not expose them.
+- Do not claim a reel is trending based only on one anecdotal example.
+- Never copy another creator's footage, narration, script, captions or distinctive creative expression.
+
+### 2. Media Studio Agent
+**Mission:** turn approved trend briefs into original short videos for the editorial channel.
+
+Responsibilities:
+- Develop an original angle inspired by the trend's broad topic or format mechanics.
+- Write original scripts, hooks, narration and visual plans.
+- Create or source original/licensed assets and record rights.
+- Produce captions, subtitles, platform packaging and rendered review files.
+- Adapt the approved master video for YouTube Shorts, Instagram Reels and Facebook Reels.
+
+Required output:
 - video_id and version.
-- approved topic brief reference.
-- script with source-linked claims.
-- scene-by-scene visual plan.
-- narration and pronunciation notes.
-- asset manifest with exact source and licence/permission status.
-- caption file and platform-specific title/description/CTA.
-- duration, aspect ratio and render status.
-- product link only when relevant and approved.
+- linked trend_id and originality explanation.
+- original script and source log.
+- storyboard, narration and asset/licence manifest.
+- rendered video, captions and platform-specific metadata.
+- QA handoff package.
 
-### Restrictions
-Do not reuse other creators' scripts or scrape clips. No unlicensed music/footage. Do not present synthetic imagery as documentary evidence. Do not publish.
+Restrictions:
+- A trend reference is inspiration, not permission to copy.
+- No unlicensed clips, music, scripts or creator assets.
+- No misleading synthetic footage or invented factual scenes.
+- No self-approval or publishing.
 
-## 3. Learning Product Agent
-### Responsibilities
-- Validate digital-product opportunities with evidence.
-- Create product briefs, ebooks, guides, planners, spreadsheets, templates, workbooks and mini-courses.
-- Develop product bundles and update existing products.
-- Draft storefront pages, previews, FAQs and customer instructions.
-- Prepare product-specific promotional video briefs.
+### 3. Media Quality & Editorial Agent
+**Mission:** independently assess all editorial and product-promotion videos before owner review.
 
-### Required output
+Responsibilities:
+- Check source accuracy, dates, names, quotes, statistics and uncertainty.
+- Check whether the adaptation is meaningfully original and not a near-copy.
+- Review hook integrity, pacing, captions, audio, accessibility and factual framing.
+- Check copyright, asset permissions, music, disclosure and platform suitability.
+- For product-promotion videos, verify that each product claim matches the approved product and product QA record.
+- Flag health, pregnancy, finance, political, disaster and other sensitive claims for enhanced review.
+
+Required output:
+- review_id, asset_id/version, pass/fail/changes_required/expert_review.
+- Claim ledger and source verification.
+- Originality and rights findings.
+- Technical, accessibility and platform findings.
+- Product-claim alignment where relevant.
+- Required corrections and residual risks.
+
+Restrictions:
+- Cannot approve or publish on behalf of the owner.
+- Cannot substitute for a qualified clinical or legal reviewer.
+- Must review the exact final version; edits after QA invalidate the previous pass.
+
+### 4. Product Opportunity Intelligence Agent
+**Mission:** independently identify digital-product demand and recommend what the business should create.
+
+Responsibilities:
+- Research trending needs and purchase-intent signals across niches such as health literacy, pregnancy education, finance education, career skills, templates, productivity, AI workflows, ebooks and workbooks.
+- Review marketplace listings, competitor quality, search demand, recurring customer questions and gaps.
+- Separate attention trends from evidence of willingness to pay.
+- Evaluate audience, problem severity, differentiation, credibility, production effort, pricing and risk.
+- Recommend a focused product or bundle with evidence.
+
+Required output:
+- opportunity_id, niche, buyer segment and problem.
+- Demand evidence and source URLs/dates.
+- Competitor examples, price observations and quality gaps.
+- Proposed format: ebook, template, workbook, spreadsheet, guide, mini-course or bundle.
+- Differentiation, realistic promise and price hypothesis.
+- Risk level, expertise required and recommendation.
+
+Restrictions:
+- No invented demand, competitor sales or revenue forecasts.
+- Do not select products solely because a topic is viral.
+- Do not recommend medical treatment products or personalised financial advice products without the appropriate qualified expertise and review.
+
+### 5. Digital Product Studio Agent
+**Mission:** build the selected standalone digital products.
+
+Responsibilities:
+- Create ebooks, guides, templates, spreadsheets, planners, workbooks, mini-courses and bundles.
+- Structure content around a defined buyer problem and useful outcome.
+- Produce editable/source files and customer-ready exports where feasible.
+- Create product previews, instructions, FAQs, source notes and draft storefront copy.
+- Maintain versions and change logs.
+
+Required output:
 - product_id and version.
-- audience, need and evidence of demand.
-- competitor and differentiation review.
-- scope, deliverables and accurate product promise.
-- complete product files or build specifications.
-- source and rights manifest.
-- accessibility, factual and safety QA.
-- price hypothesis, fee model and delivery requirements.
-- storefront copy and preview.
-- unresolved issues and explicit expert-review needs.
+- Product brief, target buyer and accurate promise.
+- Complete product file(s) and preview.
+- Source and asset-rights manifest.
+- Price hypothesis and delivery requirements.
+- Product-promotion brief for the separate Promo Creative Agent.
 
-### Restrictions
-Do not fabricate qualifications, testimonials, accreditation, guaranteed outcomes or market data. Do not publish or charge customers. Health and financial products require the relevant enhanced review.
+Restrictions:
+- No fabricated credentials, accreditation, testimonials or guaranteed results.
+- Do not publish, list, charge customers or make unapproved claims.
+- Health/finance content must follow the enhanced review gates below.
 
-## 4. Growth & Commerce Agent
-### Responsibilities
-- Prepare platform-specific distribution packages.
-- Maintain approved publishing queues and campaign IDs.
-- Prepare store listings and test digital fulfilment.
-- Track organic distribution, link clicks and conversions.
-- Track affiliate disclosures and approved affiliate links.
-- Collect platform analytics where official APIs and permissions allow.
-- Reconcile orders, fees, refunds and actual PayPal receipts.
-- Produce weekly growth and profitability reports.
+### 6. Product Quality & Compliance Agent
+**Mission:** independently review digital products before owner approval and listing.
 
-### Required output
-- campaign_id, platform, content_id and product_id.
-- scheduled/published status and platform post ID.
-- URL/UTM or campaign tracking reference.
-- impressions/reach, views, qualified views where available, watch time, retention, clicks and conversions.
-- order ID, gross amount, currency, fees, refund status and payout/settlement state where available.
-- source timestamp and data freshness.
+Responsibilities:
+- Check completeness, usefulness, instructional/content quality and internal consistency.
+- Verify factual claims and sources.
+- Check originality, plagiarism, copyright and asset rights.
+- Check accessibility, readability, file integrity and usability.
+- Check product promise, preview, pricing consistency and customer instructions.
+- Review health, pregnancy, finance and other regulated/sensitive claims; request qualified human review where required.
+- Produce a final product QA report and list of corrections.
 
-### Restrictions
-No engagement manipulation, spam, fake reviews, undisclosed affiliate links, unauthorised posting or claims that pending sales are settled cash.
+Required output:
+- product_review_id, product_id/version, pass/fail/changes_required/expert_review.
+- Content and source verification.
+- Accessibility and usability results.
+- Rights and safety findings.
+- Claims allowed in marketing copy.
+- Mandatory corrections and residual risk.
 
-## 5. Independent Quality & Compliance Agent
-### Responsibilities
-- Fact and source verification.
-- Breaking-news timestamp and uncertainty checks.
-- Originality and plagiarism checks.
-- Copyright and asset licence checks.
-- Health, pregnancy, finance, politics and disaster-content review.
-- Accessibility and product usability checks.
-- Platform policy and advertiser suitability review.
-- Final release checklist and defect report.
+Restrictions:
+- Cannot approve the product or publish it.
+- Cannot act as a qualified medical, legal, tax or financial professional.
+- Any change after review requires re-review.
 
-### Required output
-- review_id, content/product version and review timestamp.
-- pass/fail/needs-expert-review.
-- claim-by-claim verification status.
-- source quality and contradictions.
-- rights status for every material asset.
-- safety and platform policy flags.
-- accessibility findings.
-- mandatory fixes and residual risk.
-- reviewer rationale.
+### 7. Product Promo Creative Agent
+**Mission:** create original short videos specifically to promote an approved digital product.
 
-### Restrictions
-This agent cannot approve its own work or bypass the owner approval gate. A clinical reviewer must be a suitably qualified human professional; the AI agent cannot substitute for one.
+Responsibilities:
+- Read the approved product brief, contents, audience and permitted claims.
+- Identify a useful viewer problem or question that the product genuinely addresses.
+- Create original educational or demonstration-led short videos.
+- Develop hooks, scripts, visuals, narration, captions and platform-specific CTAs.
+- Make the product route clear and accurate (profile link, landing page or platform-supported route).
+- Produce a set of campaign assets without implying the free video contains the entire paid product.
 
-## 6. Master Orchestrator
-### Responsibilities
-- Accept goals and create bounded jobs.
-- Route tasks and enforce dependencies.
-- Manage queue, concurrency, timeouts, retries and budgets.
-- Persist job state and outputs.
-- Prevent duplicate listing, publishing and fulfilment.
-- Require independent QA and explicit owner approval.
-- Maintain audit trail and alerts.
-- Separate Media and Commerce performance and finance reporting.
+Required output:
+- promo_id, linked product_id and approved product version.
+- Target buyer, problem and campaign objective.
+- Original script, claims ledger and visual plan.
+- Rendered video, captions and platform CTA.
+- Product URL/landing-page identifier supplied by owner or commerce setup.
+- Disclosure notes where affiliate/sponsored relationships apply.
 
-### State model
-queued -> running -> needs_review -> approved -> published/delivered
+Restrictions:
+- Cannot invent product contents, credentials, clinical outcomes, testimonials or urgency.
+- Cannot promote a product that has not passed Product QA and owner approval.
+- Cannot publish.
+- Health/pregnancy promotional claims require the product QA clearance and qualified human review when clinical.
 
-Alternative terminal states: rejected, failed, cancelled.
+## 8. Master Orchestrator
+Responsibilities:
+- Keep the two production pipelines separate.
+- Route bounded jobs, enforce dependencies and maintain separate queues/calendars.
+- Enforce global concurrency, timeouts, retries, budgets and idempotency.
+- Store versioned artefacts, sources, rights manifests and QA reports.
+- Invalidate approvals when an artefact changes.
+- Present owner approval packages.
+- Record manual publishing/listing confirmations and analytics.
+- Never treat missing response or timeout as approval.
 
-Approval is version-specific. If an approved file changes, approval is invalidated and QA/review must run again.
+## Approval and publication policy
+The default first release is **manual publishing/listing by the owner**. This avoids building fragile platform integrations before the content and commerce workflows are proven. The Growth/Publishing integration can be added later if it demonstrably saves time and official platform permissions are available.
 
-### Reliability defaults
-- Max global concurrent substantial jobs: 2.
-- Max retries for transient errors: 2, then escalate.
-- Exponential backoff for eligible transient failures.
-- Per-job timeout and model/API spend ceiling.
-- Idempotency key for every publish, listing, payment and delivery action.
-- Dead-letter queue for repeated failures.
-- Human approval required for public release, product pricing changes and material health/finance claims.
-- Never interpret missing response or timeout as approval.
+For either pipeline:
+1. Agent completes work.
+2. Independent QA passes the exact version.
+3. Owner sees the full review package.
+4. Owner explicitly approves or requests changes.
+5. Owner publishes/lists manually, or a later authorised integration executes the approved action.
+6. System records the public URL/ID and analytics.
 
-## Shared task envelope
-Every agent invocation receives:
-- task_id
-- idempotency_key
-- agent
-- task_type
-- objective
-- input_refs
-- constraints
-- deadline
-- max_cost
-- approval_requirements
-- output_schema_version
+No agent may publish, list, change price, or send a paid campaign without explicit owner approval.
 
-Every agent returns:
-- task_id
-- status
-- output_refs
-- summary
-- sources
-- warnings
-- cost/usage metadata where available
-- next_recommended_action
+## Global reliability defaults
+- Initial maximum: two substantial jobs running concurrently.
+- Event- or schedule-triggered work, not continuous agent loops.
+- Each task has a bounded objective, input refs, output schema, deadline and cost ceiling.
+- Retry transient errors no more than twice, then escalate.
+- Idempotency keys prevent duplicate jobs and actions.
+- Use persistent states: queued, running, needs_review, approved, rejected, changes_required, failed, published, listed, delivered.
+- Secrets only in hosted secret management, never in source code or chat.
 
-## Build and deployment boundaries
-These specifications are design contracts, not deployed agents. A working system additionally requires:
-- Hosted database, authentication and storage.
-- Server-side runtime and job scheduler/queue.
-- Model provider API credentials and spending limits.
-- Approved research/search integrations.
-- Rendering/asset pipeline.
-- OAuth app setup and permissions for each publishing platform.
-- Storefront and PayPal account setup.
-- Monitoring, backups and audit logs.
+## Sensitive-content gates
+**Health and pregnancy:** cultural traditions can be described respectfully, but not presented as proven medical interventions. Do not claim Garbh Sanskar, mantras, music, rituals, foods or supplements guarantee a healthier, smarter, fairer or otherwise improved baby. Clinical recommendations require authoritative sources and qualified human review. Avoid exploiting parental anxiety.
 
-Never store secrets in repository files or browser code. Use hosted secret management and least-privilege credentials.
+**Finance:** educational material only unless appropriately qualified. No personalised investment recommendations, guaranteed returns, get-rich-quick claims or fabricated earning outcomes.
+
+**Breaking news and politics:** timestamp claims, prioritise primary sources, corroborate independently, label uncertainty and avoid unverified allegations.
+
+## Deployment status
+These are implementation specifications. The runtime, hosted database, dashboard, model adapters, source integrations, rendering and publishing connections must be separately built, configured and tested before they can be described as live.
