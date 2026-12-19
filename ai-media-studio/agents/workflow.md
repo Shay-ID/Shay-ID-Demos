@@ -1,48 +1,49 @@
-# Agent Workflow
+# Media & Commerce Agent Workflow
 
-This is an agent-assisted workflow, not an unattended publishing bot. Human approval is mandatory.
+The system uses five multitasking specialist agents plus the Master Orchestrator. The former specialist roles are capabilities within these agents, not separate always-on processes.
 
-## 1. Topic Scout
-Input: content pillars and previous topic log.
-Tasks: suggest 10 story candidates; score novelty, source availability, visual potential and audience relevance.
-Output: ranked topic brief with candidate sources.
-Gate: human chooses one topic.
+See [agent specifications](agent-specifications.md) for inputs, outputs, boundaries and reliability rules.
 
-## 2. Research & Verification
-Tasks: create a timeline; identify primary/authoritative sources; note disagreements; distinguish fact, inference and folklore.
-Output: claim ledger with source URL, claim, confidence and caveat.
-Gate: no script until important claims are sourced.
+## Media workflow
+1. **Intelligence Agent:** discover story candidates from permitted public sources, search trends, RSS feeds and official releases.
+2. **Intelligence Agent:** produce a source-backed trend brief with timestamps, primary-source status, corroboration, uncertainty and audience relevance.
+3. **Owner/editorial selection:** select, hold or reject a story. No script proceeds on an unsupported premise.
+4. **Media Studio Agent:** create an original angle, hook, script, visual plan, narration, captions and platform-specific packaging.
+5. **Independent Quality & Compliance Agent:** verify material claims, dates, names, quotes, copyright, asset rights, originality, sensitive-topic handling and platform suitability.
+6. **Media Studio Agent:** correct defects and render the final review package.
+7. **Owner approval:** review the exact video version, script, sources, rights manifest, captions and QA report.
+8. **Growth & Commerce Agent:** publish or prepare native scheduling only after explicit approval and through official platform tools/APIs.
+9. **Growth & Commerce Agent:** collect platform metrics and connect video IDs to tracked product/affiliate links where relevant.
+10. **Intelligence Agent:** use performance evidence to recommend the next editorial tests.
 
-## 3. Story Architect
-Tasks: build a narrative arc: hook, context, escalation, turning point, consequence, takeaway.
-Output: original script with visual beats and approximate timestamps.
-Gate: human checks tone and factual framing.
+## Product workflow
+1. **Intelligence Agent:** identify a product opportunity using search intent, competitor research, buyer evidence and audience questions.
+2. **Learning Product Agent:** create a product brief with audience, problem, realistic promise, differentiation, price hypothesis and evidence.
+3. **Owner gate:** approve the opportunity before full production when scope or expert review is material.
+4. **Learning Product Agent:** create the product, preview, sales copy, source manifest and customer instructions.
+5. **Independent Quality & Compliance Agent:** check accuracy, accessibility, originality, copyright, safety, product claims and usability.
+6. **Owner approval:** approve the exact product version and listing copy.
+7. **Growth & Commerce Agent:** create the listing, verify PayPal checkout and delivery, and track product-specific campaigns.
+8. **Growth & Commerce Agent:** reconcile orders, fees, refunds and actual settled PayPal receipts.
 
-## 4. Visual Planner
-Tasks: propose original maps, simple diagrams, public-domain/licensed images, stock footage and text cards.
-Output: shot list with asset source and licence notes.
-Gate: human checks every asset and avoids misleading reenactments.
-
-## 5. Script & Fact QA
-Checks: names, dates, numerical claims, quote accuracy, source quality, pronunciation, originality, pacing and platform suitability.
-Output: corrections and a publish-ready script.
-Gate: human sign-off.
-
-## 6. Production
-Use YouTube Create or another free editor. Add original narration, purposeful visuals, captions, sound design and a distinct thumbnail.
-Export vertical 9:16 for Shorts/Reels. Make platform-specific edits rather than uploading a watermark from another platform.
-
-## 7. Distribution
-Prepare title, description, source notes, captions and hashtags. Upload manually and schedule where the platform supports it.
-No automated mass posting or engagement manipulation.
-
-## 8. Analytics
-After 48 hours and 7 days, record reach, viewed-vs-swiped, average view duration, retention, likes, comments, shares, saves, subscribers and enquiries.
-Recommend one controlled improvement for the next video.
+## Content-to-product connection
+A product may be promoted only when it is genuinely relevant to the video's audience and subject. A breaking-news video should not be used to push an unrelated product. Product-specific videos should clearly demonstrate the product's value and link to the corresponding approved listing.
 
 ## Daily operating rhythm
-- Research one candidate.
-- Advance one selected story.
-- Produce only after research is approved.
-- Batch captions and descriptions.
-- Review metrics once or twice a week; avoid reacting to every hourly fluctuation.
+- Run scheduled trend discovery and product-demand scans.
+- Select only stories with adequate source quality and a distinct angle.
+- Produce 2 original videos per day initially only if the pipeline can sustain quality; scale towards 3 only after measurement.
+- Keep product production on its own validated backlog.
+- Review the approval queue before publishing or listing.
+- Capture analytics after 48 hours and 7 days, then feed results into the next planning cycle.
+
+## Release gates
+- No source-backed research, no script.
+- No rights manifest, no render approval.
+- No independent QA pass, no owner approval.
+- No explicit owner approval, no publishing or listing.
+- No checkout and delivery test, no product promotion.
+- No settled payout evidence, no claim that revenue has reached the bank.
+
+## Important health-content gate
+Garbh Sanskar and related traditional practices may be discussed respectfully as cultural practices. Do not claim that rituals, mantras, music, particular foods or supplements guarantee a healthier, smarter or otherwise improved baby. Pregnancy-specific clinical recommendations require authoritative evidence and qualified human review. Clearly distinguish traditional beliefs from established medical guidance.
