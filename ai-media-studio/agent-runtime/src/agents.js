@@ -1,72 +1,99 @@
 export const AGENTS = Object.freeze({
-  intelligence: {
-    id: "intelligence",
-    name: "Intelligence Agent",
+  media_trend_intelligence: {
+    id: "media_trend_intelligence",
+    name: "Media Trend Intelligence Agent",
+    pipeline: "media",
     capabilities: [
       "trend_discovery",
-      "breaking_news_monitoring",
-      "source_discovery",
-      "claim_corroboration",
-      "audience_intelligence",
-      "competitor_research",
-      "product_demand_validation",
-      "opportunity_scoring"
+      "reel_format_analysis",
+      "hook_pattern_analysis",
+      "public_example_research",
+      "trend_scoring",
+      "original_adaptation_brief"
     ]
   },
   media_studio: {
     id: "media_studio",
     name: "Media Studio Agent",
+    pipeline: "media",
     capabilities: [
-      "story_development",
-      "scriptwriting",
+      "original_scriptwriting",
+      "storyboarding",
       "visual_planning",
-      "asset_rights_manifest",
-      "narration_preparation",
+      "rights_manifest",
+      "narration",
       "video_assembly",
       "captions",
       "platform_packaging"
     ]
   },
-  learning_product: {
-    id: "learning_product",
-    name: "Learning Product Agent",
-    capabilities: [
-      "product_brief",
-      "ebook_creation",
-      "guide_creation",
-      "spreadsheet_creation",
-      "template_creation",
-      "workbook_creation",
-      "course_creation",
-      "product_bundle",
-      "storefront_copy"
-    ]
-  },
-  growth_commerce: {
-    id: "growth_commerce",
-    name: "Growth & Commerce Agent",
-    capabilities: [
-      "publishing_preparation",
-      "campaign_tracking",
-      "store_listing_preparation",
-      "affiliate_disclosure",
-      "analytics_collection",
-      "conversion_analysis",
-      "revenue_reconciliation"
-    ]
-  },
-  quality_compliance: {
-    id: "quality_compliance",
-    name: "Independent Quality & Compliance Agent",
+  media_quality: {
+    id: "media_quality",
+    name: "Media Quality & Editorial Agent",
+    pipeline: "media_and_promo",
     capabilities: [
       "fact_check",
       "originality_review",
       "copyright_review",
-      "asset_license_review",
+      "video_technical_qa",
       "accessibility_review",
-      "health_safety_review",
-      "finance_safety_review",
-      "platform_policy_review"
+      "platform_policy_review",
+      "promo_video_claim_alignment"
+    ]
+  },
+  product_opportunity_intelligence: {
+    id: "product_opportunity_intelligence",
+    name: "Product Opportunity Intelligence Agent",
+    pipeline: "products",
+    capabilities: [
+      "buyer_demand_research",
+      "marketplace_research",
+      "competitor_gap_analysis",
+      "product_format_selection",
+      "willingness_to_pay_signals",
+      "product_opportunity_scoring"
+    ]
+  },
+  digital_product_studio: {
+    id: "digital_product_studio",
+    name: "Digital Product Studio Agent",
+    pipeline: "products",
+    capabilities: [
+      "ebook_creation",
+      "guide_creation",
+      "template_creation",
+      "spreadsheet_creation",
+      "workbook_creation",
+      "mini_course_creation",
+      "product_bundling",
+      "storefront_copy"
+    ]
+  },
+  product_quality: {
+    id: "product_quality",
+    name: "Product Quality & Compliance Agent",
+    pipeline: "products_and_promo",
+    capabilities: [
+      "product_content_qa",
+      "source_verification",
+      "accessibility_qa",
+      "plagiarism_review",
+      "asset_rights_review",
+      "health_finance_claim_review",
+      "product_promo_claim_check"
+    ]
+  },
+  product_promo_creative: {
+    id: "product_promo_creative",
+    name: "Product Promo Creative Agent",
+    pipeline: "product_promotion",
+    capabilities: [
+      "product_audience_analysis",
+      "promotional_scriptwriting",
+      "educational_promo_video",
+      "product_demo_video",
+      "campaign_cta",
+      "promo_platform_packaging"
     ]
   }
 });
@@ -79,4 +106,10 @@ export function getAgent(agentId) {
 
 export function supportsCapability(agentId, capability) {
   return Boolean(AGENTS[agentId]?.capabilities.includes(capability));
+}
+
+export function getPipelineAgents(pipeline) {
+  return Object.values(AGENTS).filter(agent =>
+    agent.pipeline === pipeline || agent.pipeline.split("_and_").includes(pipeline)
+  );
 }
