@@ -9,7 +9,8 @@ create table if not exists public.jobs (
   task_id text not null,
   idempotency_key text not null,
   agent_id text not null check (agent_id in (
-    'intelligence','media_studio','learning_product','growth_commerce','quality_compliance'
+    'media_trend_intelligence','media_studio','media_quality',
+    'product_opportunity_intelligence','digital_product_studio','product_quality','product_promo_creative'
   )),
   capability text not null,
   objective text not null,
