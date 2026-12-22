@@ -7,7 +7,7 @@ Private Next.js dashboard for the two independent production pipelines and produ
 - The dashboard route checks the verified Supabase JWT subject against `OWNER_USER_ID`.
 - Supabase cookie refresh runs in Next.js middleware.
 - Owner-scoped job submission and queue retrieval endpoints are implemented. Jobs are stored in Supabase when configured.
-- The Story Production Workbench creates a structured prompt, opens the consumer Gemini website, accepts the returned draft, provides an editorial checklist, and exports Markdown.
+- The Story Production Workbench creates a structured production prompt, accepts a manually prepared draft, provides an editorial checklist, and exports Markdown.
 - The workbench makes no model API call and requires no API key, paid integration, or billing setup.
 - The workbench does not claim to browse, independently fact-check, generate video, or execute queued jobs.
 - A hosted runner is not connected, so queued jobs do not execute yet.
@@ -15,7 +15,7 @@ Private Next.js dashboard for the two independent production pipelines and produ
 - No secrets or user data belong in GitHub.
 
 ## Zero-payment operating rule
-The dashboard has no paid API dependency. Use the consumer Gemini web app manually under whatever free access and limits are available to your Google account. Consumer web access is separate from API access. Do not enable billing or add a payment method for this project. If a free service changes its terms or requires payment, stop using that integration and keep the manual workflow.
+The dashboard has no paid API dependency. No AI provider, model API, model SDK, or external AI connection is included. The workbench is a provider-neutral prompt and editorial tool. Any optional external writing process is entirely separate and user-controlled. Do not enable billing or add a payment method for this project.
 
 ## Runtime
 - Node.js 22
@@ -34,7 +34,7 @@ Create the owner account privately in Supabase Auth. Public registration is not 
 ## Routes
 - `/login`: owner sign-in
 - `/dashboard`: server-protected owner workspace
-- The workbench uses the public Gemini website through a user-initiated link. There is no AI generation API route.
+- The workbench has no AI provider connection or generation API route.
 
 ## Local development
 Requires Node.js 22+:
