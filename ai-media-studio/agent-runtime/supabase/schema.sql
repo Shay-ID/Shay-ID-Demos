@@ -123,6 +123,9 @@ alter table public.commerce_transactions enable row level security;
 
 create policy "owner reads own jobs" on public.jobs
   for select using (auth.uid() = owner_id);
+drop policy if exists "owner queues own jobs" on public.jobs;
+create policy "owner queues own jobs" on public.jobs
+  for insert with check (auth.uid() = owner_id);
 create policy "owner reads own artifacts" on public.artifacts
   for select using (auth.uid() = owner_id);
 create policy "owner reads own approvals" on public.approvals
