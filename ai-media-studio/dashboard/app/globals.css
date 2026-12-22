@@ -117,3 +117,15 @@ footer{display:flex;justify-content:space-between;padding:20px 2px 0;color:#a1aa
 .gemini-result-head span{font-size:9px;color:var(--muted)}
 .gemini-result pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.7 'DM Sans',sans-serif;color:#35443a;background:#f7f8f5;border-radius:8px;padding:13px;margin:10px 0 0}
 @media(max-width:520px){.gemini-form{grid-template-columns:1fr}.gemini-form button{width:100%}}
+
+.gemini-form{grid-template-columns:1fr}
+.gemini-form textarea[readonly]{min-height:190px;background:#f8f9f6;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px}
+.gemini-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.gemini-actions button{height:37px;border:0;border-radius:8px;background:#234a35;color:#fff;font:inherit;font-size:10px;font-weight:650;padding:0 14px;cursor:pointer}
+.gemini-actions button:disabled{opacity:.45;cursor:not-allowed}
+.gemini-actions a{font-size:10px;font-weight:650;color:#315f40;text-decoration:none}
+.draft-editor{width:100%;margin-top:12px;min-height:170px;resize:vertical;border:1px solid #dfe5df;border-radius:8px;padding:12px;font:11px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:#26352c;background:#fff;outline:none}
+.draft-editor:focus{border-color:#648c70;box-shadow:0 0 0 3px rgba(100,140,112,.12)}
+.editorial-check{margin-top:16px;border-top:1px solid #edf0ec;padding-top:14px}
+.editorial-rule{display:flex;align-items:flex-start;gap:9px;padding:8px 0;border-bottom:1px solid #f1f3f0;font-size:10px;line-height:1.5;color:#405046}
+.editorial-rule input{margin:2px 0 0;accent-color:#315f40}
