@@ -7,33 +7,34 @@ Private Next.js dashboard for the two independent production pipelines and produ
 - The dashboard route checks the verified Supabase JWT subject against `OWNER_USER_ID`.
 - Supabase cookie refresh runs in Next.js middleware.
 - Owner-scoped job submission and queue retrieval endpoints are implemented. Jobs are stored in Supabase when configured.
-- A private Gemini test bench and owner-authenticated server route are implemented. The Gemini API key is read only on the server.
-- The Gemini test route generates text only; it does not browse, create media, execute queued jobs, publish, or list products.
+- The Story Production Workbench creates a structured prompt, opens the consumer Gemini website, accepts the returned draft, provides an editorial checklist, and exports Markdown.
+- The workbench makes no model API call and requires no API key, paid integration, or billing setup.
+- The workbench does not claim to browse, independently fact-check, generate video, or execute queued jobs.
 - A hosted runner is not connected, so queued jobs do not execute yet.
-- Live artifacts, approval actions, full agent execution and payments are not connected.
+- Live artifacts, approval actions, full agent execution, publishing, listings and payments are not connected.
 - No secrets or user data belong in GitHub.
+
+## Zero-payment operating rule
+The dashboard has no paid API dependency. Use the consumer Gemini web app manually under whatever free access and limits are available to your Google account. Consumer web access is separate from API access. Do not enable billing or add a payment method for this project. If a free service changes its terms or requires payment, stop using that integration and keep the manual workflow.
 
 ## Runtime
 - Node.js 22
 - Next.js 15.5.31
 - React 19
 - Supabase SSR 0.12.7
-- Google Gen AI SDK 3.12.0
 
 ## Environment
-Copy `.env.example` into the hosting provider's environment settings. Configure:
+Configure only if using the private dashboard and queue:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `OWNER_USER_ID` (the UUID of the one authorized owner account)
-- `GEMINI_API_KEY` (server-side secret from Google AI Studio)
-- `GEMINI_MODEL` (optional; defaults to `gemini-3.8-flash`)
 
-Create the owner account privately in Supabase Auth. Public registration is not implemented. Never use a service-role key in browser code. Never expose `GEMINI_API_KEY` through a `NEXT_PUBLIC_` variable, commit it to GitHub, or paste it into chat.
+Create the owner account privately in Supabase Auth. Public registration is not implemented. Never use a service-role key in browser code. Never commit secrets to GitHub or paste them into chat.
 
 ## Routes
 - `/login`: owner sign-in
 - `/dashboard`: server-protected owner workspace
-- `/api/ai/test`: owner-authenticated Gemini text-generation test
+- The workbench uses the public Gemini website through a user-initiated link. There is no AI generation API route.
 
 ## Local development
 Requires Node.js 22+:
@@ -44,10 +45,8 @@ npm run dev
 ```
 
 ## Next
-1. Create and configure the Supabase project.
-2. Apply the reviewed SQL schema and verify RLS.
-3. Deploy the dashboard and configure secrets in the hosting provider.
-4. Run the Gemini test bench and verify the selected model, quota and billing status.
-5. Implement server-only job dispatch with idempotency, bounded concurrency, retries and spend caps.
-6. Add QA and exact-version approval actions.
-7. Connect media and storefront integrations only after permission and payment flows are verified.
+1. Configure the private Supabase project only if its current free tier meets the zero-payment rule.
+2. Run the story workbench manually and review output quality.
+3. Add a fully free, no-billing execution path only after its current access limits and terms are verified.
+4. Implement server-only job dispatch only when a genuinely free execution environment is available.
+5. Add QA and exact-version approval actions before any publishing workflow.
