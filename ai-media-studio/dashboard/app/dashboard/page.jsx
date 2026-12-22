@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getVerifiedOwner } from "../../lib/supabase/server";
+import { signOut } from "./actions";
 
 const workspaces = [
   { number: "01", title: "Trending Media", description: "Discover trends, create original videos and run editorial QA.", agents: ["Trend Intelligence", "Media Studio", "Media Quality"] },
@@ -24,7 +25,7 @@ export default async function DashboardPage() {
         <div className="sidebar-bottom"><div className="owner-card"><div className="owner-avatar">O</div><div><strong>Owner workspace</strong><span>{user.email}</span></div></div><span className="version">BUILD 0.2 · PRIVATE</span></div>
       </aside>
       <section className="main-area" id="overview">
-        <header className="topbar"><div><span className="eyebrow">OPERATIONS / OVERVIEW</span><h1>Your business, in one place.</h1></div><span className="preview-pill"><b></b> Authenticated owner</span></header>
+        <header className="topbar"><div><span className="eyebrow">OPERATIONS / OVERVIEW</span><h1>Your business, in one place.</h1></div><div className="top-actions"><span className="preview-pill"><b></b> Authenticated owner</span><form action={signOut}><button className="signout-button" type="submit">Sign out</button></form></div></header>
         <section className="welcome"><div><span className="eyebrow light">THE CONTROL ROOM</span><h2>Build once. Run three focused workflows.</h2><p>Two independent production pipelines, plus a dedicated promotional branch. Every public release stays behind your approval.</p></div><div className="welcome-orbit"><div className="orbit orbit-one"></div><div className="orbit orbit-two"></div><div className="orbit-core">7<span>AGENTS</span></div></div></section>
         <div className="section-heading" id="pipelines"><div><span className="eyebrow">PRODUCTION SYSTEM</span><h2>Workspaces</h2></div><span className="muted">3 workflows · 7 specialist agents</span></div>
         <div className="pipeline-grid">{workspaces.map((item) => <article className="pipeline-card" key={item.number}><div className="card-top"><span className="card-number">{item.number}</span><span className="state-pill">Foundation</span></div><h3>{item.title}</h3><p>{item.description}</p><div className="agent-list">{item.agents.map((agent) => <span key={agent}>{agent}</span>)}</div><a href="#operations" className="text-link">View system status <span>↗</span></a></article>)}</div>
