@@ -86,3 +86,18 @@ footer{display:flex;justify-content:space-between;padding:20px 2px 0;color:#a1aa
 .setup-notice{border:1px solid #e8e5d8;background:#faf9f3;border-radius:10px;padding:15px;font-size:12px;line-height:1.6;color:#655e46}
 .setup-notice p{margin:6px 0 0}.top-actions{display:flex;align-items:center;gap:12px}.signout-button{padding:9px 13px;background:#eef2ee;color:#45554a}
 @media(max-width:700px){.auth-card{padding:27px 22px}.top-actions{gap:7px}.signout-button{font-size:10px;padding:8px 10px}}
+
+.queue-panel{margin:0 0 22px}.queue-form{display:grid;grid-template-columns:minmax(180px,.8fr) minmax(260px,2fr) auto;gap:12px;align-items:end}
+.queue-form label{display:grid;gap:7px;font-size:10px;font-weight:650;color:#3b4940}
+.queue-form select,.queue-form textarea{width:100%;border:1px solid #dfe5df;border-radius:8px;padding:10px 11px;font:inherit;font-size:11px;color:#26352c;background:#fff;outline:none}
+.queue-form textarea{min-height:42px;max-height:110px;resize:vertical;line-height:1.45}
+.queue-form select:focus,.queue-form textarea:focus{border-color:#648c70;box-shadow:0 0 0 3px rgba(100,140,112,.12)}
+.queue-form button{height:39px;border:0;border-radius:8px;background:#234a35;color:#fff;font:inherit;font-size:10px;font-weight:650;padding:0 14px;cursor:pointer;white-space:nowrap}
+.queue-form button:disabled{opacity:.5;cursor:not-allowed}
+.queue-message{font-size:10px;color:#476d51;margin:10px 0 0}
+.queue-list{margin-top:12px}.empty-queue{font-size:10px;color:#87928a;margin:0;padding:12px 0}
+.queue-item{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #f0f2ef;padding:10px 0}
+.queue-item strong,.queue-item span{display:block}.queue-item strong{font-size:10px;text-transform:capitalize}.queue-item span{font-size:9px;color:var(--muted);margin-top:3px;line-height:1.45;max-width:600px}
+.queue-item em{font-style:normal;font-size:8px;padding:5px 7px;border-radius:20px;background:#f3f4f1;color:#68736b}
+@media(max-width:850px){.queue-form{grid-template-columns:1fr 1fr}.queue-form label:nth-child(2){grid-column:span 2}.queue-form button{justify-self:start}}
+@media(max-width:520px){.queue-form{grid-template-columns:1fr}.queue-form label:nth-child(2){grid-column:auto}.queue-form button{width:100%}}
