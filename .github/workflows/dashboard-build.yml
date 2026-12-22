@@ -1,0 +1,27 @@
+name: Dashboard Build
+
+on:
+  push:
+    paths:
+      - "ai-media-studio/dashboard/**"
+      - ".github/workflows/dashboard-build.yml"
+  pull_request:
+    paths:
+      - "ai-media-studio/dashboard/**"
+      - ".github/workflows/dashboard-build.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-media-studio/dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ai-media-studio/dashboard/package-lock.json
+      - run: npm install
+      - run: npm run build
