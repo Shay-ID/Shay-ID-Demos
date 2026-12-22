@@ -6,7 +6,9 @@ Private Next.js dashboard for the two independent production pipelines and produ
 - Owner sign-in and server-side identity verification are implemented.
 - The dashboard route checks the verified Supabase JWT subject against `OWNER_USER_ID`.
 - Supabase cookie refresh runs in Next.js middleware.
-- The UI is still a foundation: job queues, live artifacts, approval actions, agent execution and payments are not connected.
+- Owner-scoped job submission and queue retrieval endpoints are implemented. Jobs are stored in Supabase when configured.
+- A hosted runner is not connected, so queued jobs do not execute yet.
+- Live artifacts, approval actions, agent execution and payments are not connected.
 - No secrets or user data belong in GitHub.
 
 ## Runtime
