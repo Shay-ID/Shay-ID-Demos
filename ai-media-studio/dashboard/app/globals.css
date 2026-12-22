@@ -15,7 +15,7 @@ a{color:inherit;text-decoration:none}
 .nav-label{padding:0 11px 13px}
 .nav-item{display:flex;align-items:center;gap:12px;padding:12px 13px;border-radius:9px;font-size:12px;color:#65716b;margin:2px 0}
 .nav-item span{font-size:16px;width:17px;text-align:center}
-.nav-item.active{background:#edf4ef;color:var(--green);font-weight:700}
+.nav-item.active,.shell:not(:has(#pipelines:target,#approvals:target,#operations:target)) .nav-item[href="#overview"],.shell:has(#overview:target) .nav-item[href="#overview"],.shell:has(#pipelines:target) .nav-item[href="#pipelines"],.shell:has(#approvals:target) .nav-item[href="#approvals"],.shell:has(#operations:target) .nav-item[href="#operations"]{background:#edf4ef;color:var(--green);font-weight:700}
 .nav-item i{font-style:normal;margin-left:auto;font-size:10px;background:#fff;padding:3px 7px;border-radius:20px}
 .sidebar-bottom{margin-top:auto}
 .owner-card{border-top:1px solid var(--line);padding:19px 7px;display:flex;align-items:center;gap:10px}
