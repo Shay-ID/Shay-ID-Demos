@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createJob, transitionJob, canStartJob, canExecuteRelease } from "../src/orchestrator.js";
+import { getPipelineAgents } from "../src/agents.js";
 import { classifyReviewRequirements, canRelease } from "../src/policy.js";
 
 test("creates a queued job for a supported capability", () => {
@@ -46,52 +47,48 @@ test("enforces concurrency cap", () => {
 
 test("release requires QA, rights, owner approval and matching version", () => {
   const valid = canExecuteRelease({
-    status: "approved",
-    qaStatus: "pass",
-    ownerApproval: "approved",
-    approvedVersion: "v3",
-    currentVersion: "v3",
-    rightsCleared: true,
+    status: "approved", qaStatus: "pass", ownerApproval: "approved",
+    approvedVersion: "v3", currentVersion: "v3", rightsCleared: true,
     expertReviewStatus: "not_required"
   });
   assert.equal(valid.allowed, true);
-
   const invalid = canExecuteRelease({
-    status: "approved",
-    qaStatus: "pass",
-    ownerApproval: "approved",
-    approvedVersion: "v2",
-    currentVersion: "v3",
-    rightsCleared: true,
+    status: "approved", qaStatus: "pass", ownerApproval: "approved",
+    approvedVersion: "v2", currentVersion: "v3", rightsCleared: true,
     expertReviewStatus: "not_required"
   });
   assert.equal(invalid.allowed, false);
 });
 
 test("clinical pregnancy claims require qualified human review", () => {
-  const requirements = classifyReviewRequirements({
-    vertical: "pregnancy",
-    containsClinicalClaims: true
-  });
+  const requirements = classifyReviewRequirements({ vertical: "pregnancy", containsClinicalClaims: true });
   assert.equal(requirements.requiresQualifiedHumanExpert, true);
   assert.equal(requirements.mayAutoPublish, false);
 });
 
 test("release policy blocks uncleared rights and incomplete expert review", () => {
   assert.equal(canRelease({
-    qaStatus: "pass",
-    ownerApproval: "approved",
-    approvedVersion: "v1",
-    currentVersion: "v1",
-    rightsCleared: false
+    qaStatus: "pass", ownerApproval: "approved", approvedVersion: "v1",
+    currentVersion: "v1", rightsCleared: false
   }).allowed, false);
-
   assert.equal(canRelease({
-    qaStatus: "pass",
-    ownerApproval: "approved",
-    approvedVersion: "v1",
-    currentVersion: "v1",
-    rightsCleared: true,
-    expertReviewStatus: "pending"
+    qaStatus: "pass", ownerApproval: "approved", approvedVersion: "v1",
+    currentVersion: "v1", rightsCleared: true, expertReviewStatus: "pending"
   }).allowed, false);
+});
+
+test("product-promotion workflow includes both independent QA agents", () => {
+  const ids = getPipelineAgents("product_promotion").map(agent => agent.id);
+  assert.deepEqual(ids.sort(), [
+    "media_quality",
+    "product_promo_creative",
+    "product_quality"
+  ].sort());
+});
+
+test("media and product research pipelines remain independent", () => {
+  const mediaIds = getPipelineAgents("media").map(agent => agent.id);
+  const productIds = getPipelineAgents("products").map(agent => agent.id);
+  assert.equal(mediaIds.includes("product_opportunity_intelligence"), false);
+  assert.equal(productIds.includes("media_trend_intelligence"), false);
 });
