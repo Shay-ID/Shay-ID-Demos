@@ -22,6 +22,33 @@ function corsHeaders(origin, env) {
   };
 }
 
+function textFromContent(content) {
+  if (typeof content === "string") return content.trim();
+  if (Array.isArray(content)) {
+    return content
+      .filter((part) => part && (part.type === "text" || typeof part.text === "string"))
+      .map((part) => typeof part.text === "string" ? part.text : "")
+      .join("\n")
+      .trim();
+  }
+  return "";
+}
+
+function extractModelText(result) {
+  const candidates = [
+    result?.response,
+    result?.choices?.[0]?.message?.content,
+    result?.result?.response,
+    result?.result?.choices?.[0]?.message?.content,
+    result?.output,
+  ];
+  for (const candidate of candidates) {
+    const text = textFromContent(candidate);
+    if (text) return text;
+  }
+  return "";
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
@@ -45,7 +72,6 @@ export default {
     const match = authorization.match(/^Bearer\s+(.+)$/i);
     if (!match) return json({ error: "Sign in is required." }, 401, cors);
 
-    // Validate the user's Supabase access token with Supabase Auth itself.
     let authResponse;
     try {
       authResponse = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
@@ -104,12 +130,17 @@ export default {
           { role: "system", content: systemPrompt },
           { role: "user", content: `Agent: ${agentId}\n\nObjective:\n${objective}` },
         ],
-        max_tokens: 1200,
+        max_completion_tokens: 1600,
+        chat_template_kwargs: { enable_thinking: false },
         temperature: 0.6,
       });
 
-      const output = result?.response ?? result?.choices?.[0]?.message?.content ?? "";
-      if (!output) return json({ error: "The AI provider returned an empty response. Please try again later." }, 502, cors);
+      const output = extractModelText(result);
+      if (!output) {
+        return json({
+          error: "The AI model responded, but no usable text was returned. Please retry once; if it repeats, check the model response format in Cloudflare.",
+        }, 502, cors);
+      }
 
       return json({
         output,
@@ -119,8 +150,9 @@ export default {
         usage: result?.usage ?? null,
       }, 200, cors);
     } catch {
-      // Do not expose provider internals or credentials to the browser.
-      return json({ error: "AI generation is temporarily unavailable. Check the Cloudflare Workers AI usage and model availability." }, 503, cors);
+      return json({
+        error: "AI generation is temporarily unavailable. Check Cloudflare Workers AI usage and model availability.",
+      }, 503, cors);
     }
   },
 };
