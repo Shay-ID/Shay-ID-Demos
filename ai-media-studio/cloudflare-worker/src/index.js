@@ -4,10 +4,17 @@ const json = (body, status = 200, headers = {}) =>
     headers: { "Content-Type": "application/json; charset=utf-8", ...headers },
   });
 
-function corsHeaders(origin, allowedOrigin) {
-  if (!origin || origin !== allowedOrigin) return {};
+function allowedOrigins(env) {
+  return new Set([
+    env.ALLOWED_ORIGIN,
+    env.ALLOWED_PREVIEW_ORIGIN,
+  ].filter(Boolean));
+}
+
+function corsHeaders(origin, env) {
+  if (!origin || !allowedOrigins(env).has(origin)) return {};
   return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
@@ -18,14 +25,14 @@ function corsHeaders(origin, allowedOrigin) {
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
-    const cors = corsHeaders(origin, env.ALLOWED_ORIGIN);
+    const allowed = allowedOrigins(env);\n    const cors = corsHeaders(origin, env);
 
     if (request.method === "OPTIONS") {
-      if (origin !== env.ALLOWED_ORIGIN) return new Response(null, { status: 403 });
+      if (!allowed.has(origin)) return new Response(null, { status: 403 });
       return new Response(null, { status: 204, headers: cors });
     }
 
-    if (origin && origin !== env.ALLOWED_ORIGIN) {
+    if (origin && !allowed.has(origin)) {
       return json({ error: "Origin not allowed." }, 403);
     }
 
