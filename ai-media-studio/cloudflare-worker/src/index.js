@@ -42,7 +42,7 @@ export default {
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, cors);
 
     const authorization = request.headers.get("Authorization") || "";
-    const match = authorization.match(/^Bearer\\s+(.+)$/i);
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
     if (!match) return json({ error: "Sign in is required." }, 401, cors);
 
     // Validate the user's Supabase access token with Supabase Auth itself.
@@ -102,7 +102,7 @@ export default {
       const result = await env.AI.run(env.AI_MODEL, {
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: `Agent: ${agentId}\\n\\nObjective:\\n${objective}` },
+          { role: "user", content: `Agent: ${agentId}\n\nObjective:\n${objective}` },
         ],
         max_completion_tokens: 1600,
         chat_template_kwargs: { enable_thinking: false },
