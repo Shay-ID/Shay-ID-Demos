@@ -25,7 +25,8 @@ function corsHeaders(origin, env) {
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
-    const allowed = allowedOrigins(env);\n    const cors = corsHeaders(origin, env);
+    const allowed = allowedOrigins(env);
+    const cors = corsHeaders(origin, env);
 
     if (request.method === "OPTIONS") {
       if (!allowed.has(origin)) return new Response(null, { status: 403 });
