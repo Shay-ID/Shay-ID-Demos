@@ -4,6 +4,29 @@ const json = (body, status = 200, headers = {}) =>
     headers: { "Content-Type": "application/json; charset=utf-8", ...headers },
   });
 
+function extractModelText(result) {
+  const candidates = [
+    result?.response,
+    result?.output_text,
+    result?.choices?.[0]?.message?.content,
+    result?.result?.response,
+    result?.result?.output_text,
+    result?.result?.choices?.[0]?.message?.content,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    if (Array.isArray(candidate)) {
+      const text = candidate
+        .map((part) => typeof part === "string" ? part : part?.text)
+        .filter((part) => typeof part === "string")
+        .join("\\n")
+        .trim();
+      if (text) return text;
+    }
+  }
+  return "";
+}
+
 function allowedOrigins(env) {
   return new Set([
     env.ALLOWED_ORIGIN,
