@@ -4,10 +4,17 @@ const json = (body, status = 200, headers = {}) =>
     headers: { "Content-Type": "application/json; charset=utf-8", ...headers },
   });
 
-function corsHeaders(origin, allowedOrigin) {
-  if (!origin || origin !== allowedOrigin) return {};
+function allowedOrigins(env) {
+  return new Set([
+    env.ALLOWED_ORIGIN,
+    env.ALLOWED_PREVIEW_ORIGIN,
+  ].filter(Boolean));
+}
+
+function corsHeaders(origin, env) {
+  if (!origin || !allowedOrigins(env).has(origin)) return {};
   return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
@@ -18,14 +25,15 @@ function corsHeaders(origin, allowedOrigin) {
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
-    const cors = corsHeaders(origin, env.ALLOWED_ORIGIN);
+    const allowed = allowedOrigins(env);
+    const cors = corsHeaders(origin, env);
 
     if (request.method === "OPTIONS") {
-      if (origin !== env.ALLOWED_ORIGIN) return new Response(null, { status: 403 });
+      if (!allowed.has(origin)) return new Response(null, { status: 403 });
       return new Response(null, { status: 204, headers: cors });
     }
 
-    if (origin && origin !== env.ALLOWED_ORIGIN) {
+    if (origin && !allowed.has(origin)) {
       return json({ error: "Origin not allowed." }, 403);
     }
 
@@ -34,7 +42,7 @@ export default {
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, cors);
 
     const authorization = request.headers.get("Authorization") || "";
-    const match = authorization.match(/^Bearer\s+(.+)$/i);
+    const match = authorization.match(/^Bearer\\s+(.+)$/i);
     if (!match) return json({ error: "Sign in is required." }, 401, cors);
 
     // Validate the user's Supabase access token with Supabase Auth itself.
@@ -94,7 +102,7 @@ export default {
       const result = await env.AI.run(env.AI_MODEL, {
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: `Agent: ${agentId}\n\nObjective:\n${objective}` },
+          { role: "user", content: `Agent: ${agentId}\\n\\nObjective:\\n${objective}` },
         ],
         max_completion_tokens: 1600,
         chat_template_kwargs: { enable_thinking: false },
