@@ -30,7 +30,7 @@ export default {
     if (url.pathname !== "/v1/generate") return json({ error: "Not found." }, 404, cors);
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, cors);
 
-    const match = (request.headers.get("Authorization") || "").match(/^Bearer\\s+(.+)$/i);
+    const match = (request.headers.get("Authorization") || "").match(/^Bearer\s+(.+)$/i);
     if (!match) return json({ error: "Sign in is required." }, 401, cors);
 
     let authResponse;
