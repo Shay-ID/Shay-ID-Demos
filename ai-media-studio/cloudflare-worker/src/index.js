@@ -104,12 +104,13 @@ export default {
           { role: "system", content: systemPrompt },
           { role: "user", content: `Agent: ${agentId}\n\nObjective:\n${objective}` },
         ],
-        max_tokens: 1200,
+        max_completion_tokens: 1600,
+        chat_template_kwargs: { enable_thinking: false },
         temperature: 0.6,
       });
 
-      const output = result?.response ?? result?.choices?.[0]?.message?.content ?? "";
-      if (!output) return json({ error: "The AI provider returned an empty response. Please try again later." }, 502, cors);
+      const output = extractModelText(result);
+      if (!output) return json({ error: "The AI model responded, but no usable text was returned. Please retry once; if it repeats, check the model response format in Cloudflare." }, 502, cors);
 
       return json({
         output,
