@@ -4,7 +4,7 @@ This Worker is the private inference gateway for the Media & Commerce Studio das
 
 ## Security
 
-- Only the configured Netlify dashboard origin is allowed by CORS.
+- Only the configured production Netlify dashboard origin and the exact PR #9 deploy-preview origin are allowed by CORS. No wildcard origins are used.
 - Every generation request must carry the signed-in Supabase access token.
 - The Worker validates that token with Supabase Auth and checks the returned user ID against the configured owner ID.
 - The Worker never exposes Cloudflare credentials to the browser.
