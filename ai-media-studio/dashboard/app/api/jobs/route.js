@@ -72,5 +72,5 @@ export async function POST(request) {
   }).select("id, task_id, agent_id, capability, objective, status, created_at").single();
 
   if (error) return NextResponse.json({ error: "The job could not be queued. Confirm the Supabase schema has been applied." }, { status: 500 });
-  return NextResponse.json({ job: data, message: "Job recorded in the owner queue. Execution is not automatic until a hosted runner is connected." }, { status: 201 });
+  return NextResponse.json({ job: data, message: "Job added to the owner queue. The scheduled runner will check for it automatically; execution must be verified." }, { status: 201 });
 }
