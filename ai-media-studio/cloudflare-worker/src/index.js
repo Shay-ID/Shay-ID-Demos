@@ -59,11 +59,12 @@ async function collectScienceSignals() {
     ["arXiv neuroscience", "https://export.arxiv.org/api/query?search_query=cat:q-bio.NC&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries]
   ];
   const results = await Promise.all(feeds.map(([source, url, parser]) => fetchFeed(url, source, parser)));
-  const items = results.flatMap(result => result.items);
+  const collectedAt = new Date().toISOString();
+  const items = results.flatMap(result => result.items).slice(0, 50).map((item, index) => ({ source_id: "S" + String(index + 1).padStart(3, "0"), ...item }));
   return {
-    collected_at: new Date().toISOString(),
+    collected_at: collectedAt,
     feeds: results.map(({ source, ok, status, error, items }) => ({ source, ok, status: status || null, error: error || null, item_count: items.length })),
-    items: items.slice(0, 50)
+    items
   };
 }
 
