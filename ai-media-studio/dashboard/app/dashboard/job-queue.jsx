@@ -71,6 +71,7 @@ export default function JobQueue() {
             <article className="queue-item" key={job.id}>
               <div className="queue-item-copy">
                 <strong>{String(job.capability || "Production task").replaceAll("_", " ")}</strong>
+                {job.payload?.pipeline?.id === "daily_science_video" && <span className="pipeline-progress">Daily science video · {job.status === "needs_review" ? "All 3 stages complete" : `Stage ${(job.payload.pipeline.stage_index ?? 0) + 1} of 3`}</span>}
                 <span>{job.objective}</span>
                 {job.result?.video_url && <video controls preload="metadata" style={{ width: "min(100%, 320px)", marginTop: 10, borderRadius: 8 }} src={job.result.video_url}>Video preview</video>}
                 {job.result?.output && <details className="job-result"><summary>View agent report</summary><pre>{job.result.output}</pre></details>}
