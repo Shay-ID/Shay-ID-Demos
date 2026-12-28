@@ -1,17 +1,17 @@
 function decodeXml(value) {
   return value
-    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
 }
 
 function parseRssItems(xml, source, limit = 8) {
   const items = [];
-  const matches = xml.match(/<item\\b[\\s\\S]*?<\\/item>/gi) || [];
+  const matches = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
   for (const item of matches.slice(0, limit)) {
     const field = (tag) => {
-      const match = item.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">", "i"));
+      const match = item.match(new RegExp("<" + tag + "(?:\s[^>]*)?>([\s\S]*?)<\/" + tag + ">", "i"));
       return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").trim()) : "";
     };
     const title = field("title");
@@ -25,12 +25,12 @@ function parseRssItems(xml, source, limit = 8) {
 
 function parseAtomEntries(xml, source, limit = 8) {
   const entries = [];
-  const matches = xml.match(/<entry\\b[\\s\\S]*?<\\/entry>/gi) || [];
+  const matches = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
   for (const entry of matches.slice(0, limit)) {
-    const titleMatch = entry.match(/<title(?:\\s[^>]*)?>([\\s\\S]*?)<\\/title>/i);
-    const linkMatch = entry.match(/<link\\b[^>]*href=["']([^"']+)["'][^>]*\\/?\\s*>/i);
-    const dateMatch = entry.match(/<published>([\\s\\S]*?)<\\/published>/i) || entry.match(/<updated>([\\s\\S]*?)<\\/updated>/i);
-    const summaryMatch = entry.match(/<(?:summary|content)(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:summary|content)>/i);
+    const titleMatch = entry.match(/<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i);
+    const linkMatch = entry.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?\s*>/i);
+    const dateMatch = entry.match(/<published>([\s\S]*?)<\/published>/i) || entry.match(/<updated>([\s\S]*?)<\/updated>/i);
+    const summaryMatch = entry.match(/<(?:summary|content)(?:\s[^>]*)?>([\s\S]*?)<\/(?:summary|content)>/i);
     const title = titleMatch ? decodeXml(titleMatch[1].replace(/<[^>]+>/g, " ").trim()) : "";
     if (title) entries.push({ source, title, link: linkMatch?.[1] || "", published: dateMatch?.[1] || "", context: summaryMatch ? decodeXml(summaryMatch[1].replace(/<[^>]+>/g, " ").slice(0,500)) : "" });
   }
@@ -97,7 +97,7 @@ async function processQueuedJob(env) {
     }
     const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals() : null;
     const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}) };
-    const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\\nCapability: ' + job.capability + '\\nObjective:\\n' + job.objective + '\\nPayload and retrieved source signals:\\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 });
+    const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload and retrieved source signals:\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 });
     const output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
     const save = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'needs_review', result: { output, agent_id: job.agent_id, model: env.AI_MODEL, usage: result?.usage || null, trend_signal_metadata: trendSignals ? { collected_at: trendSignals.collected_at, feeds: trendSignals.feeds, item_count: trendSignals.items.length } : null }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
     if (!save.ok) throw new Error('Could not save job result: ' + save.status);
