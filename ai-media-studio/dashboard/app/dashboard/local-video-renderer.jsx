@@ -48,7 +48,7 @@ export default function LocalVideoRenderer({ jobId, assets }) {
   }, [videoUrl]);
 
   async function renderVideo() {
-    if (status === "working" || !Array.isArray(assets) || assets.length !== 4) return;
+    if (status === "working" || !Array.isArray(assets) || assets.length < 4 || assets.length > 8) return;
     setStatus("working");
     setError("");
     setProgress("Loading local speech model. First use downloads model files to this browser.");
@@ -61,7 +61,7 @@ export default function LocalVideoRenderer({ jobId, assets }) {
       for (let index = 0; index < assets.length; index++) {
         const narration = String(assets[index].narration || "").trim();
         if (!narration) throw new Error("Scene " + (index + 1) + " has no narration text.");
-        setProgress("Creating narration " + (index + 1) + " of 4 on this device…");
+        setProgress("Creating narration " + (index + 1) + " of " + assets.length + " on this device…");
         const generated = await tts.generate(narration, { voice: "af_heart" });
         if (!generated?.audio || !generated?.sampling_rate) throw new Error("Local speech generation returned an unsupported audio format.");
         audioChunks.push({ audio: generated.audio, sampleRate: generated.sampling_rate });
