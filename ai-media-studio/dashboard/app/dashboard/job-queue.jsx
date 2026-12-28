@@ -115,7 +115,7 @@ export default function JobQueue() {
           : jobs.slice(0, 5).map((job) => (
             <div className="queue-item" key={job.id}>
               <div className="queue-item-copy"><strong>{job.capability.replaceAll("_", " ")}</strong><span>{job.objective}</span>
-                {job.status === "needs_review" && job.result?.output && <details className="job-result"><summary>View generated work</summary><pre>{job.result.output}</pre></details>}
+                {job.status === "needs_review" && job.result?.output && <details className="job-result"><summary>View generated work</summary>{job.result?.trend_signal_metadata && <div className="job-evidence-meta"><strong>Evidence collection</strong><span>{job.result.trend_signal_metadata.item_count ?? 0} source records collected</span><span>Reference check: {job.result.trend_signal_metadata.evidence_audit?.reference_check || "Not run"}</span><span>{(job.result.trend_signal_metadata.feeds || []).map((feed) => `${feed.source}: ${feed.ok ? `${feed.item_count} items` : `failed (${feed.status || feed.error || "unknown"})`}`).join(" · ")}</span></div>}<pre>{job.result.output}</pre></details>}
                 {job.status === "failed" && job.error_message && <span className="job-error">{job.error_message}</span>}
               </div>
               <em>{job.status}</em>
