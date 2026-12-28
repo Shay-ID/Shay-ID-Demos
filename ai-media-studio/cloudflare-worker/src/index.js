@@ -158,19 +158,8 @@ function parseScenePack(raw) {
   });
 }
 
-async function generateVisualAssets(env, job, pipeline, headers) {
-  const previous = pipeline.outputs || [];
-  const brief = previous.map(stage => "STAGE " + (stage.stage + 1) + " " + stage.capability + "\\n" + stage.output).join("\\n\\n");
-  const response = await env.AI.run(env.AI_MODEL, {
-    messages: [
-      { role: "system", content: "You are a visual director for science shorts. Return strict JSON only with exactly four distinct scene objects: title, narration, image_prompt. Image prompts must be visually specific, cinematic, scientifically responsible, vertical-composition aware, text-free and consistent in art direction. No watermarks or logos." },
-      { role: "user", content: "Create four scene image prompts from this research, script and QA package. Keep the scene narration faithful to the approved script.\\n\\n" + brief }
-    ],
-    max_completion_tokens: 1800,
-    chat_template_kwargs: { enable_thinking: false },
-    temperature: 0.35
-  });
-  const scenePack = parseScenePack(extractModelText(response));
+async function generateVisualAssets(env, job, rawScenePack, headers) {
+  const scenePack = parseScenePack(rawScenePack);
   const bucket = await ensureMediaBucket(env, headers);
   const assets = [];
   for (let index = 0; index < scenePack.length; index++) {
@@ -268,15 +257,15 @@ async function processQueuedJob(env) {
         '\n- Matching source URLs included: ' + (citedUrls.join(', ') || 'None') +
         '\n- This checks citation traceability only. It does not independently establish scientific truth, peer review, or publication readiness. Human editorial fact-check remains required.';
     }
-    if (pipelineStage?.capability === "editorial_quality_review" && !/^QA_DECISION:\\s*PASS\\b/im.test(output)) {
-      const reviewOutput = "DAILY SCIENCE VIDEO PIPELINE\\n\\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\\n" + stage.output).join("\\n\\n---\\n\\n") + "\\n\\n---\\nEDITORIAL QA · " + job.agent_id + "\\n" + output + "\\n\\nVisual production was held because QA did not explicitly pass.";
+    if (pipelineStage?.capability === "editorial_quality_review" && !/^QA_DECISION:\s*PASS\b/im.test(output)) {
+      const reviewOutput = "DAILY SCIENCE VIDEO PIPELINE\n\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\n" + stage.output).join("\n\n---\n\n") + "\\n\\n---\\nEDITORIAL QA · " + job.agent_id + "\\n" + output + "\n\nVisual production was held because QA did not explicitly pass.";
       const held = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: reviewOutput, pipeline: { id: pipeline.id, stages_completed: 3, qa_gate: "REVISE_OR_UNCLEAR", visual_assets_generated: false } }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
       if (!held.ok) throw new Error("Could not save QA hold: " + held.status);
       return;
     }
     if (pipelineStage?.capability === "visual_asset_production") {
-      const visualAssets = await generateVisualAssets(env, job, pipeline, headers);
-      const combinedOutput = "DAILY SCIENCE VIDEO PRODUCTION PACKAGE\\n\\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\\n" + stage.output).join("\\n\\n---\\n\\n") + "\\n\\n---\\nVISUAL ASSETS\\n" + visualAssets.assets.map((asset, index) => (index + 1) + ". " + asset.title + "\\n" + asset.preview_url).join("\\n\\n");
+      const visualAssets = await generateVisualAssets(env, job, output, headers);
+      const combinedOutput = "DAILY SCIENCE VIDEO PRODUCTION PACKAGE\n\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\\n" + stage.output).join("\\n\\n---\\n\\n") + "\n\n---\nVISUAL ASSETS\n" + visualAssets.assets.map((asset, index) => (index + 1) + ". " + asset.title + "\n" + asset.preview_url).join("\n\n");
       const saveAssets = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: combinedOutput, assets: visualAssets.assets, visual_asset_metadata: { model: visualAssets.model, storage: visualAssets.storage, signed_url_ttl_seconds: visualAssets.signed_url_ttl_seconds }, pipeline: { id: pipeline.id, stages_completed: 4, qa_gate: "PASS", visual_assets_generated: true }, agent_id: job.agent_id, model: env.AI_MODEL }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
       if (!saveAssets.ok) throw new Error("Could not save visual asset package: " + saveAssets.status);
       return;
