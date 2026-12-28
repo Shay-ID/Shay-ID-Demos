@@ -11,7 +11,7 @@ function parseRssItems(xml, source, limit = 8) {
   const matches = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
   for (const item of matches.slice(0, limit)) {
     const field = (tag) => {
-      const match = item.match(new RegExp("<" + tag + "(?:\s[^>]*)?>([\s\S]*?)<\/" + tag + ">", "i"));
+      const match = item.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">", "i"));
       return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").trim()) : "";
     };
     const title = field("title");
