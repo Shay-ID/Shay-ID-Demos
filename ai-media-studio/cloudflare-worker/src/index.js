@@ -165,7 +165,7 @@ function parseScenePack(raw) {
 
 async function fetchCommonsFallback(scene, env, headers, index) {
   await reserveDailyQuota(env, headers, "wikimedia_commons_image_searches", 1, 8);
-  const terms = (scene.title + " " + scene.image_prompt).replace(/[^a-z0-9 ]/gi, " ").split(/\\s+/).filter(word => word.length > 3).slice(0, 12).join(" ");
+  const terms = (scene.title + " " + scene.image_prompt).replace(/[^a-z0-9 ]/gi, " ").split(/\s+/).filter(word => word.length > 3).slice(0, 12).join(" ");
   const api = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=8&gsrsearch=" + encodeURIComponent(terms) + "&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1200";
   const response = await fetch(api, { headers: { Accept: "application/json", "User-Agent": "ExempliQ/1.0 (scene visual fallback)" }, signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error("Wikimedia Commons fallback search failed: " + response.status);
@@ -176,7 +176,7 @@ async function fetchCommonsFallback(scene, env, headers, index) {
     const meta = info?.extmetadata || {};
     const license = String(meta.LicenseShortName?.value || "").trim();
     const licenseUrl = String(meta.LicenseUrl?.value || "").trim();
-    const allowedLicense = /^(CC0|Public domain|CC BY(?:-[A-Z]+)?(?:\\s|$)|CC BY-SA(?:-[A-Z]+)?(?:\\s|$))/i.test(license);
+    const allowedLicense = /^(CC0|Public domain|CC BY(?:-[A-Z]+)?(?:\s|$)|CC BY-SA(?:-[A-Z]+)?(?:\\s|$))/i.test(license);
     if (!info?.thumburl || !allowedLicense) return null;
     return { title: page.title, url: info.thumburl, source_page: info.descriptionurl, license, license_url: licenseUrl, artist: String(meta.Artist?.value || "Unknown").replace(/<[^>]*>/g, "").slice(0, 300), attribution: String(meta.Attribution?.value || "").replace(/<[^>]*>/g, "").slice(0, 500) };
   }).filter(Boolean);
@@ -216,6 +216,7 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
       console.warn("Primary image generation unavailable; trying Wikimedia Commons fallback for scene " + (index + 1) + ".");
       const fallback = await fetchCommonsFallback(scene, env, headers, index);
       bytes = fallback.bytes;
+      contentType = fallback.contentType;
       visualSource = { type: "licensed_source", ...fallback.source };
     }
     await reserveDailyQuota(env, headers, "supabase_storage_bytes_daily", bytes.byteLength, 50 * 1024 * 1024);
