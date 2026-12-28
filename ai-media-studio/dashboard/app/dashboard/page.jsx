@@ -20,7 +20,7 @@ export default async function DashboardPage() {
   return (
     <main className="shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark">M</div><div><strong>Studio OS</strong><span>MEDIA & COMMERCE</span></div></div>
+        <div className="brand"><div className="brand-mark">E</div><div><strong>ExempliQ</strong><span>MEDIA & COMMERCE</span></div></div>
         <div className="nav-label">WORKSPACE</div>
         <a className="nav-item" href="#overview">◫ &nbsp; Overview</a>
         <a className="nav-item" href="#pipelines">▤ &nbsp; Pipelines</a>
@@ -47,7 +47,7 @@ export default async function DashboardPage() {
             <div className="system-row"><span className="system-dot"></span><strong>Payments</strong><span>Not connected</span></div>
           </div></section>
         </div>
-        <footer><span>MEDIA & COMMERCE STUDIO</span><span>Private owner workspace · agent registry defined, execution not connected</span></footer>
+        <footer><span>EXEMPLIQ · MEDIA & COMMERCE</span><span>Private owner workspace · agent registry defined, execution not connected</span></footer>
       </section>
     </main>
   );
