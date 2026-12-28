@@ -42,7 +42,7 @@ export default async function DashboardPage() {
             <div className="system-row"><span className="system-dot" data-ready="true"></span><strong>Owner authentication</strong><span>Verified server-side session</span></div>
             <div className="system-row"><span className="system-dot" data-ready={databaseReady}></span><strong>Database</strong><span>{databaseReady ? "Supabase connected · jobs table responding" : "Supabase connection unavailable"}</span></div>
             <div className="system-row"><span className="system-dot" data-ready="true"></span><strong>AI gateway</strong><span>Cloudflare Worker deployed · live generation available in the story workbench</span></div>
-            <div className="system-row"><span className="system-dot"></span><strong>Background runner</strong><span>Not connected · jobs in the queue are stored only</span></div>
+            <div className="system-row"><span className="system-dot" data-ready="true"></span><strong>Background runner</strong><span>Cloudflare scheduled runner deployed · first live queue execution still needs verification</span></div>
             <div className="system-row"><span className="system-dot"></span><strong>Publishing</strong><span>Manual owner action only</span></div>
             <div className="system-row"><span className="system-dot"></span><strong>Payments</strong><span>Not connected</span></div>
           </div></section>
