@@ -9,7 +9,22 @@ async function processQueuedJob(env) {
     const claim = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id + '&status=eq.queued', { method: 'PATCH', headers, body: JSON.stringify({ status: 'running', started_at: new Date().toISOString(), attempts: (job.attempts || 0) + 1, updated_at: new Date().toISOString() }) });
     if (!claim.ok) throw new Error('Could not claim job: ' + claim.status);
     const claimed = await claim.json(); if (!claimed.length) return;
-    const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: 'You are a specialist agent in a private studio. Produce original, practical work for the assigned capability. Do not claim to browse, verify facts, generate media files, or publish unless those actions actually occurred. Flag factual claims needing verification and rights/accessibility risks. Return work for human review only. Keep output concise and below 20,000 characters.' }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload:\n' + JSON.stringify(job.payload || {}) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.5 });
+    const baseInstructions = [
+      'You are a specialist agent in a private studio. Produce original, practical work for the assigned capability.',
+      'Never claim to browse, verify facts, consult sources, generate media files, or publish unless those actions actually occurred.',
+      'Never invent source titles, URLs, quotations, studies, dates, statistics, experts, or evidence. If you cannot establish a source from supplied material or reliable knowledge, write SOURCE NEEDED and give a concrete verification method.',
+      'Separate established background knowledge from plausible leads and unverified claims. Do not present a plausible lead as a confirmed fact.',
+      'Flag factual claims needing verification, copyright and rights risks, privacy concerns, and accessibility risks.',
+      'Return work for human review only. Keep output concise and below 20,000 characters.'
+    ];
+    if (job.capability === 'trend_research') {
+      baseInstructions.push(
+        'For trend research, label every proposed story as a research lead, not a verified trend, unless current evidence is supplied in the input.',
+        'For each story, include: proposed hook; core factual claims; evidence status (SUPPORTED BY PROVIDED SOURCE, BACKGROUND KNOWLEDGE, or UNVERIFIED LEAD); source names only when genuinely known; SOURCE NEEDED where appropriate; verification steps; audience angle; 60-90 second concept; and a risk note.',
+        'Do not invent a source list to make a story look researched. Prefer fewer defensible ideas over sensational unsupported claims.'
+      );
+    }
+    const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload:\n' + JSON.stringify(job.payload || {}) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 });
     const output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
     const save = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'needs_review', result: { output, agent_id: job.agent_id, model: env.AI_MODEL, usage: result?.usage || null }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
     if (!save.ok) throw new Error('Could not save job result: ' + save.status);
