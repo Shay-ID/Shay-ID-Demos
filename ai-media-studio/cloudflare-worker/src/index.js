@@ -19,8 +19,10 @@ async function processQueuedJob(env) {
     ];
     if (job.capability === 'trend_research') {
       baseInstructions.push(
-        'For trend research, label every proposed story as a research lead, not a verified trend, unless current evidence is supplied in the input.',
-        'For each story, include: proposed hook; core factual claims; evidence status (SUPPORTED BY PROVIDED SOURCE, BACKGROUND KNOWLEDGE, or UNVERIFIED LEAD); source names only when genuinely known; SOURCE NEEDED where appropriate; verification steps; audience angle; 60-90 second concept; and a risk note.',
+        'For science trend-opportunity research, cover all three editorial pillars: space and astronomy; the human brain, body and consciousness; and physics, quantum science and counterintuitive experiments. Do not drift into war or general history unless the science is central.',
+        'Do not claim a topic is currently trending or rising unless current platform or search-trend evidence is supplied in the input. If no live trend evidence is supplied, explicitly title the report SCIENCE CONTENT OPPORTUNITY SCAN, not TREND REPORT, and state that trend validation is pending.',
+        'For each candidate, include: curiosity hook; scientific explanation; key factual claims; evidence status (SUPPORTED BY PROVIDED SOURCE, ESTABLISHED BACKGROUND KNOWLEDGE, or UNVERIFIED LEAD); source names only when genuinely known; SOURCE NEEDED where appropriate; concrete verification steps; audience appeal; 60-90 second concept; and risk note.',
+        'Score each candidate from 1-5 for curiosity, visual potential, evergreen appeal, and production feasibility. Do not score current demand or competition without supplied trend data.',
         'Do not invent a source list to make a story look researched. Prefer fewer defensible ideas over sensational unsupported claims.'
       );
     }
