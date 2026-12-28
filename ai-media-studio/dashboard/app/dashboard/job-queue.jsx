@@ -83,7 +83,8 @@ export default function JobQueue() {
                 {job.status === "needs_review" && (() => {
                   const isDailyVideo = job.payload?.pipeline?.id === "daily_science_video";
                   const qaPassed = job.result?.pipeline?.qa_gate === "PASS";
-                  const expectedScenes = job.result?.pipeline?.scene_count || job.result?.visual_asset_metadata?.scene_count || 0;\n                  const visualsReady = job.result?.pipeline?.visual_assets_generated === true && expectedScenes >= 4 && expectedScenes <= 8 && Array.isArray(job.result?.assets) && job.result.assets.length === expectedScenes;
+                  const expectedScenes = job.result?.pipeline?.scene_count || job.result?.visual_asset_metadata?.scene_count || 0;
+                  const visualsReady = job.result?.pipeline?.visual_assets_generated === true && expectedScenes >= 4 && expectedScenes <= 8 && Array.isArray(job.result?.assets) && job.result.assets.length === expectedScenes;
                   const reviewBlocked = isDailyVideo && (!qaPassed || !visualsReady);
                   return (
                     <div className="approval-control">
