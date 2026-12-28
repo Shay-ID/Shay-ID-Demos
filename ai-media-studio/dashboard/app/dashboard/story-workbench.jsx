@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { createClient } from "../../lib/supabase/client";
 
+const GATEWAY_URL = "https://ai-media-studio-ai-gateway.shyam-suresh3.workers.dev/v1/generate";
 const starterBrief = "Create an original suspense story for a faceless short video. Audience: global English-speaking adults. Duration: 45-60 seconds. Tone: atmospheric, intelligent, emotionally engaging. Avoid gore, copied plots, and unsupported factual claims.";
 
 const rules = [
@@ -19,10 +21,13 @@ export default function StoryWorkbench() {
   const [draft, setDraft] = useState("");
   const [checked, setChecked] = useState([]);
   const [copied, setCopied] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState("");
+  const [generationInfo, setGenerationInfo] = useState("");
 
   const prompt = useMemo(() => [
     "Act as a senior short-form story producer and instructional editor.",
-    "Create one complete, original faceless-video production pack from this brief:",
+    "Create one complete, original, faceless-video production pack from this brief:",
     brief.trim(),
     "",
     "Return these sections in order:",
@@ -37,6 +42,51 @@ export default function StoryWorkbench() {
     "9. A production checklist and estimated spoken word count.",
     "Keep the story original. Do not copy or closely paraphrase an existing script, story, creator, or distinctive style. Do not claim that you browsed or verified anything."
   ].join("\n"), [brief]);
+
+  async function generateWithAI() {
+    setGenerationError("");
+    setGenerationInfo("");
+    if (prompt.length < 12 || prompt.length > 3000) {
+      setGenerationError("The brief is too long for this first test. Shorten it so the complete production prompt is under 3,000 characters.");
+      return;
+    }
+
+    setGenerating(true);
+    try {
+      const supabase = createClient();
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !session?.access_token) {
+        throw new Error("Your sign-in session could not be found. Sign out and sign in again, then retry.");
+      }
+
+      const response = await fetch(GATEWAY_URL, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${session.access_token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          agent_id: "media_studio",
+          objective: prompt
+        })
+      });
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || `The AI gateway returned an error (HTTP ${response.status}).`);
+      }
+      if (typeof result.output !== "string" || !result.output.trim()) {
+        throw new Error("The AI gateway responded, but the generated result was empty.");
+      }
+
+      setDraft(result.output);
+      setGenerationInfo(`Generated with ${result.model || "Cloudflare Workers AI"}. This is a draft and still needs your review.`);
+    } catch (error) {
+      setGenerationError(error instanceof Error ? error.message : "Generation failed. Please try again.");
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   async function copyPrompt() {
     try {
@@ -61,22 +111,25 @@ export default function StoryWorkbench() {
   return (
     <section className="panel story-workbench" aria-labelledby="story-workbench-heading">
       <div className="panel-heading">
-        <div><span className="eyebrow">PRODUCTION PLANNING / MANUAL WORKFLOW</span><h2 id="story-workbench-heading">Story production workbench</h2></div>
-        <span className="count neutral">No API required</span>
+        <div><span className="eyebrow">PRODUCTION / AI-ASSISTED WORKFLOW</span><h2 id="story-workbench-heading">Story production workbench</h2></div>
+        <span className="count neutral">Gateway deployed</span>
       </div>
-      <p className="workbench-intro">Build a production-ready prompt here, use any writing process you choose outside this dashboard, then bring the result back for a structured editorial check. This dashboard has no AI provider connection and does not send your brief anywhere.</p>
+      <p className="workbench-intro">Your first live AI connection is ready to test. Submit a story brief to the private Cloudflare Worker. Your Supabase sign-in is checked before generation. Nothing is published automatically.</p>
       <div className="workbench-form">
         <label htmlFor="story-brief">Story brief</label>
         <textarea id="story-brief" value={brief} onChange={(event) => setBrief(event.target.value)} rows={4} />
-        <label htmlFor="production-prompt">Production prompt</label>
+        <label htmlFor="production-prompt">Production prompt sent to the AI</label>
         <textarea id="production-prompt" value={prompt} readOnly rows={12} />
         <div className="workbench-actions">
+          <button type="button" onClick={generateWithAI} disabled={generating || !brief.trim()}>{generating ? "Generating…" : "Generate with AI"}</button>
           <button type="button" onClick={copyPrompt}>{copied ? "Copied" : "Copy prompt"}</button>
         </div>
+        {generationError && <p className="workbench-error" role="alert">{generationError}</p>}
+        {generationInfo && <p className="queue-message" role="status">{generationInfo}</p>}
       </div>
       <div className="workbench-result">
-        <div className="workbench-result-head"><strong>Bring the draft back here</strong><span>Stays in this page until you leave</span></div>
-        <textarea aria-label="Paste generated story pack" className="draft-editor" placeholder="Paste your completed production pack here…" value={draft} onChange={(event) => setDraft(event.target.value)} rows={12} />
+        <div className="workbench-result-head"><strong>AI-generated draft</strong><span>Editable · not approved for publishing</span></div>
+        <textarea aria-label="AI-generated story pack" className="draft-editor" placeholder="Your AI-generated production pack will appear here…" value={draft} onChange={(event) => setDraft(event.target.value)} rows={12} />
         <div className="workbench-actions"><button type="button" onClick={downloadDraft} disabled={!draft.trim()}>Download draft (.md)</button></div>
       </div>
       <div className="editorial-check">
