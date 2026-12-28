@@ -183,7 +183,7 @@ export default function LocalVideoRenderer({ jobId, assets }) {
     }
   }
 
-  if (!Array.isArray(assets) || assets.length !== 4) return null;
+  if (!Array.isArray(assets) || assets.length < 4 || assets.length > 8) return null;
   return (
     <div className="local-renderer">
       <div className="local-renderer-copy">
