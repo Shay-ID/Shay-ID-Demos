@@ -2,127 +2,86 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-const choices = [
-  { value: "media_trend_intelligence", label: "Trending media research", capability: "trend_research" },
-  { value: "media_studio", label: "Story and media production", capability: "media_production" },
-  { value: "media_quality", label: "Editorial quality review", capability: "media_quality_review" },
-  { value: "product_opportunity_intelligence", label: "Digital product opportunity research", capability: "product_opportunity_research" },
-  { value: "digital_product_studio", label: "Digital product development", capability: "digital_product_development" },
-  { value: "product_quality", label: "Digital product quality review", capability: "product_quality_review" },
-  { value: "product_promo_creative", label: "Product promotion concept", capability: "product_promo_concept" }
-];
-
-async function readApiResponse(response) {
-  const raw = await response.text();
-  let result;
-  try {
-    result = raw ? JSON.parse(raw) : {};
-  } catch {
-    const preview = raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
-    throw new Error(
-      `The dashboard API returned HTML instead of JSON (HTTP ${response.status}). This usually means the deployed /api/jobs route is missing or the request was redirected. ${preview}`
-    );
-  }
-  if (!response.ok) throw new Error(result.error || `The dashboard API returned HTTP ${response.status}.`);
+async function readResponse(response) {
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || `Request failed (HTTP ${response.status}).`);
   return result;
 }
 
 export default function JobQueue() {
-  const [agent, setAgent] = useState(choices[0].value);
-  const [objective, setObjective] = useState("");
   const [jobs, setJobs] = useState([]);
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState("");
 
   const loadJobs = useCallback(async () => {
-    const response = await fetch("/api/jobs", {
-      cache: "no-store",
-      headers: { Accept: "application/json" }
-    });
-    const result = await readApiResponse(response);
+    const response = await fetch("/api/jobs", { cache: "no-store", headers: { Accept: "application/json" } });
+    const result = await readResponse(response);
     setJobs(result.jobs ?? []);
-    return result.jobs ?? [];
   }, []);
 
   useEffect(() => {
     let active = true;
     const refresh = async () => {
       try {
-        const response = await fetch("/api/jobs", {
-          cache: "no-store",
-          headers: { Accept: "application/json" }
-        });
-        const result = await readApiResponse(response);
-        if (active) {
-          setJobs(result.jobs ?? []);
-          setMessage((current) => current.startsWith("Queue connection:") ? "" : current);
-        }
+        const response = await fetch("/api/jobs", { cache: "no-store", headers: { Accept: "application/json" } });
+        const result = await readResponse(response);
+        if (active) { setJobs(result.jobs ?? []); setMessage(""); }
       } catch (error) {
-        if (active) setMessage(`Queue connection: ${error.message}`);
+        if (active) setMessage(`Production activity unavailable: ${error.message}`);
       }
     };
     refresh();
     const timer = window.setInterval(refresh, 15000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
-  async function enqueue(event) {
-    event.preventDefault();
-    setBusy(true);
+  async function approve(job) {
+    setBusyId(job.id);
     setMessage("");
-    const selected = choices.find((item) => item.value === agent);
     try {
       const response = await fetch("/api/jobs", {
-        method: "POST",
+        method: "PATCH",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ agent_id: agent, capability: selected.capability, objective: objective.trim() })
+        body: JSON.stringify({ job_id: job.id, action: "approve" })
       });
-      const result = await readApiResponse(response);
-      setObjective("");
-      setMessage(result.message || "Job added. The scheduled runner will check it automatically.");
+      await readResponse(response);
+      setMessage("Approval recorded. Publishing is not connected yet, so this item has not been posted.");
       await loadJobs();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not queue this job.");
+      setMessage(error.message || "Approval could not be recorded.");
     } finally {
-      setBusy(false);
+      setBusyId("");
     }
   }
 
+  const review = jobs.filter(job => job.status === "needs_review");
+  const active = jobs.filter(job => ["queued", "running"].includes(job.status));
   return (
     <section className="panel queue-panel" id="job-queue">
       <div className="panel-heading">
-        <div><span className="eyebrow">ORCHESTRATOR</span><h2>Job queue</h2></div>
-        <span className="count neutral">{jobs.length} recent</span>
+        <div><span className="eyebrow">OWNER CONTROL</span><h2>Production activity</h2></div>
+        <span className="count neutral">{review.length} awaiting review</span>
       </div>
-      <form className="queue-form" onSubmit={enqueue}>
-        <label>Workflow
-          <select value={agent} onChange={(event) => setAgent(event.target.value)}>
-            {choices.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}
-          </select>
-        </label>
-        <label>What should this agent investigate?
-          <textarea value={objective} onChange={(event) => setObjective(event.target.value)} minLength={12} maxLength={35000} required placeholder="Describe the research or creative brief. Be specific about the audience, outcome and constraints." />
-        </label>
-        <button type="submit" disabled={busy || objective.trim().length < 12}>{busy ? "Adding…" : "Add to queue"}</button>
-      </form>
       {message && <p className="queue-message" role="status">{message}</p>}
+      {active.length > 0 && <p className="workbench-intro">{active.length} task(s) are queued or running. The dashboard refreshes automatically.</p>}
       <div className="queue-list">
         {jobs.length === 0
-          ? <p className="empty-queue">No jobs yet. Scheduled workflows will appear here when created.</p>
-          : jobs.slice(0, 5).map((job) => (
-            <div className="queue-item" key={job.id}>
-              <div className="queue-item-copy"><strong>{job.capability.replaceAll("_", " ")}</strong><span>{job.objective}</span>
-                {job.status === "needs_review" && job.result?.output && <details className="job-result"><summary>View generated work</summary>{job.result?.trend_signal_metadata && <div className="job-evidence-meta"><strong>Evidence collection</strong><span>{job.result.trend_signal_metadata.item_count ?? 0} source records collected</span><span>Reference check: {job.result.trend_signal_metadata.evidence_audit?.reference_check || "Not run"}</span><span>{(job.result.trend_signal_metadata.feeds || []).map((feed) => `${feed.source}: ${feed.ok ? `${feed.item_count} items` : `failed (${feed.status || feed.error || "unknown"})`}`).join(" · ")}</span></div>}<pre>{job.result.output}</pre></details>}
-                {job.status === "failed" && job.error_message && <span className="job-error">{job.error_message}</span>}
+          ? <p className="empty-queue">No production items have arrived yet.</p>
+          : jobs.slice(0, 20).map(job => (
+            <article className="queue-item" key={job.id}>
+              <div className="queue-item-copy">
+                <strong>{String(job.capability || "Production task").replaceAll("_", " ")}</strong>
+                <span>{job.objective}</span>
+                {job.result?.video_url && <video controls preload="metadata" style={{ width: "min(100%, 320px)", marginTop: 10, borderRadius: 8 }} src={job.result.video_url}>Video preview</video>}
+                {job.result?.output && <details className="job-result"><summary>View agent report</summary><pre>{job.result.output}</pre></details>}
+                {job.error_message && <span className="job-error">{job.error_message}</span>}
+                {job.status === "needs_review" && <button type="button" onClick={() => approve(job)} disabled={busyId === job.id}>{busyId === job.id ? "Approving…" : "Approve"}</button>}
               </div>
-              <em>{job.status}</em>
-            </div>
+              <em>{String(job.status).replaceAll("_", " ")}</em>
+            </article>
           ))}
       </div>
-      <p className="panel-note">The scheduled runner checks queued work automatically. Generated work remains subject to owner review; nothing is published without approval.</p>
+      <p className="panel-note">This is an owner review surface. Approval is recorded in the job queue; platform publishing is not yet connected.</p>
     </section>
   );
 }
