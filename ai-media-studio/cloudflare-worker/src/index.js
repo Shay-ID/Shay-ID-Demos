@@ -189,6 +189,13 @@ class QuotaLimitError extends Error {
     this.name = "QuotaLimitError"; this.service = service; this.resetAt = resetAt; this.limit = limit;
   }
 }
+class QuotaGuardUnavailableError extends Error {
+  constructor(service) {
+    const resetAt = nextUtcReset();
+    super("Quota ledger unavailable for " + service + ". Automation paused safely until " + resetAt + ".");
+    this.name = "QuotaGuardUnavailableError"; this.service = service; this.resetAt = resetAt;
+  }
+}
 function nextUtcReset() {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
@@ -199,7 +206,7 @@ async function reserveDailyQuota(env, headers, service, units, dailyLimit, perio
     method: "POST", headers,
     body: JSON.stringify({ p_service: service, p_units: Math.ceil(units), p_daily_limit: dailyLimit, p_period: period })
   });
-  if (!response.ok) throw new Error("Quota ledger unavailable for " + service + "; automation paused safely.");
+  if (!response.ok) throw new QuotaGuardUnavailableError(service);
   const result = await response.json();
   const row = Array.isArray(result) ? result[0] : result;
   if (!row || row.allowed !== true) throw new QuotaLimitError(service, row?.resets_at || nextUtcReset(), dailyLimit);
@@ -336,7 +343,7 @@ async function processQueuedJob(env) {
     console.error('Background job failed:', error?.message || String(error));
     if (job?.id) {
       try {
-        if (error instanceof QuotaLimitError) await pauseJobForQuota(env, headers, job, error);
+        if (error instanceof QuotaLimitError || error instanceof QuotaGuardUnavailableError) await pauseJobForQuota(env, headers, job, error);
         else await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'failed', error_message: 'Background agent failed. Check Worker logs before retrying.', finished_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
       } catch (ignored) {}
     }
