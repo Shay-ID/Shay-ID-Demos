@@ -309,8 +309,13 @@ async function processQueuedJob(env) {
     if (pipelineStage?.capability === "editorial_quality_review") baseInstructions.push("Review both previous research and script outputs. Start with exactly QA_DECISION: PASS or QA_DECISION: REVISE. Never treat source traceability as proof of scientific truth.");
     if (pipelineStage?.capability === "visual_asset_production") baseInstructions.push("Generate exactly four JSON scene objects. This stage will generate four still images from your prompts and store them in private object storage. Never claim audio or video rendering.");
     const mainInput = { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload and retrieved source signals:\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 };
-    const result = await runMeteredTextAI(env, headers, mainInput, mainInput);
-    let output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
+    // A visual stage can pause after any scene reaches its service quota. Reuse
+    // the exact scene pack saved before image generation instead of paying for
+    // another text-model call or changing prompts when the job resumes.
+    const savedScenePack = pipelineStage?.capability === "visual_asset_production" ? job.result?.scene_pack_raw : null;
+    const result = savedScenePack ? null : await runMeteredTextAI(env, headers, mainInput, mainInput);
+    let output = savedScenePack || extractModelText(result);
+    if (!output) throw new Error('AI returned no usable text.');
     let evidenceAudit = null;
     if (job.capability === 'trend_research') {
       try {
@@ -354,6 +359,17 @@ async function processQueuedJob(env) {
       return;
     }
     if (pipelineStage?.capability === "visual_asset_production") {
+      if (!job.result?.scene_pack_raw) {
+        const scenePackCheckpoint = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
+          method: "PATCH", headers,
+          body: JSON.stringify({
+            result: { ...(job.result || {}), scene_pack_raw: output, assets: Array.isArray(job.result?.assets) ? job.result.assets : [], pipeline: { id: pipeline.id, stage_index: 3, qa_gate: "PASS", visual_assets_generated: false, assets_completed: Array.isArray(job.result?.assets) ? job.result.assets.length : 0 } },
+            updated_at: new Date().toISOString()
+          })
+        });
+        if (!scenePackCheckpoint.ok) throw new Error("Could not checkpoint the approved scene prompts: " + scenePackCheckpoint.status);
+        job.result = { ...(job.result || {}), scene_pack_raw: output };
+      }
       const visualAssets = await generateVisualAssets(env, job, output, headers);
       const combinedOutput = "DAILY SCIENCE VIDEO PRODUCTION PACKAGE\n\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\n" + stage.output).join("\n\n---\n\n") + "\n\n---\nVISUAL ASSETS\n" + visualAssets.assets.map((asset, index) => (index + 1) + ". " + asset.title + "\n" + asset.preview_url).join("\n\n");
       const saveAssets = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: combinedOutput, assets: visualAssets.assets, visual_asset_metadata: { model: visualAssets.model, storage: visualAssets.storage, signed_url_ttl_seconds: visualAssets.signed_url_ttl_seconds }, pipeline: { id: pipeline.id, stages_completed: 4, qa_gate: "PASS", visual_assets_generated: true }, agent_id: job.agent_id, model: env.AI_MODEL }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
