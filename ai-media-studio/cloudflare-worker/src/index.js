@@ -97,8 +97,8 @@ export default {
 
     const objective = typeof body?.objective === "string" ? body.objective.trim() : "";
     const agentId = typeof body?.agent_id === "string" ? body.agent_id : "media_studio";
-    if (objective.length < 12 || objective.length > 12000) {
-      return json({ error: "Please provide an objective between 12 and 12,000 characters." }, 400, cors);
+    if (objective.length < 12 || objective.length > 35000) {
+      return json({ error: "Please provide an objective between 12 and 35,000 characters." }, 400, cors);
     }
 
     const allowedAgents = new Set([
