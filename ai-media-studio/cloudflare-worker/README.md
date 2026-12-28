@@ -11,8 +11,8 @@ This Worker is the private inference gateway for the Media & Commerce Studio das
 - Requests are limited to 3,000 characters and model output is capped at 1,600 completion tokens.
 - Trend research retrieves Google Trends Trending Now RSS and arXiv submission feeds. These are different signal types: Google Trends is search-interest context, while arXiv is recent research discovery, not audience demand or proof.
 - Science research output receives a second evidence-audit pass and source-ID traceability check. This is not a substitute for independent scientific fact-checking.
-- The scheduled runner starts one daily science-video workflow (UTC) and advances the same queue item through research, script/production planning, and editorial QA. The completed package is returned for owner review.
-- The current pipeline produces research, a script, and a production plan only. It does not render an MP4, create/upload finished video assets, or publish content.
+- The scheduled runner starts one daily science-video workflow (UTC) and advances the same queue item through research, script/production planning, and editorial QA. After editorial QA passes, the runner creates four original scene images with FLUX.1 [schnell] and stores them in a private Supabase Storage bucket (`exempliq-media`) with seven-day signed preview URLs. The completed package is returned for owner review.
+- The current pipeline produces research, a script, a QA report, and four still-image scene assets. It does not render an MP4, generate narration audio, or publish content. FLUX.1 [schnell] usage is billed in Workers AI Neurons and shares the account's daily allocation; monitor the Cloudflare AI dashboard.
 
 ## AI model and free-tier guard
 
