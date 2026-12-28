@@ -72,22 +72,22 @@ export default function JobQueue() {
             <article className="queue-item" key={job.id}>
               <div className="queue-item-copy">
                 <strong>{String(job.capability || "Production task").replaceAll("_", " ")}</strong>
-                {job.payload?.pipeline?.id === "daily_science_video" && <span className="pipeline-progress">Daily science video · {job.status === "needs_review" ? (job.result?.pipeline?.visual_assets_generated ? "QA passed · 4 visual assets ready" : job.result?.pipeline?.qa_gate === "REVISE_OR_UNCLEAR" ? "QA hold · owner review required" : "Ready for owner review") : `Stage ${(job.payload.pipeline.stage_index ?? 0) + 1} of 4`}</span>}
+                {job.payload?.pipeline?.id === "daily_science_video" && <span className="pipeline-progress">Daily science video · {job.status === "needs_review" ? (job.result?.pipeline?.visual_assets_generated ? `QA passed · ${job.result?.assets?.length || 0} scene visuals ready` : job.result?.pipeline?.qa_gate === "REVISE_OR_UNCLEAR" ? "QA hold · owner review required" : "Ready for owner review") : `Stage ${(job.payload.pipeline.stage_index ?? 0) + 1} of 4`}</span>}
                 <span>{job.objective}</span>
-                {Array.isArray(job.result?.assets) && job.result.assets.length > 0 && <div className="visual-asset-grid">{job.result.assets.map((asset, index) => <figure className="visual-asset" key={asset.storage_path || index}><img src={asset.preview_url} alt={asset.title || `Generated scene ${index + 1}`} loading="lazy" /><figcaption><strong>{asset.title || `Scene ${index + 1}`}</strong>{asset.narration && <span>{asset.narration}</span>}</figcaption></figure>)}</div>}
+                {Array.isArray(job.result?.assets) && job.result.assets.length > 0 && <div className="visual-asset-grid">{job.result.assets.map((asset, index) => <figure className="visual-asset" key={asset.storage_path || index}><img src={asset.preview_url} alt={asset.title || `Generated scene ${index + 1}`} loading="lazy" /><figcaption><strong>{asset.title || `Scene ${index + 1}`}</strong>{asset.narration && <span>{asset.narration}</span>}{asset.visual_source?.type === "licensed_source" && <span className="visual-source-note">Openly licensed · {asset.visual_source.provider} · {asset.visual_source.license} · <a href={asset.visual_source.source_page} target="_blank" rel="noreferrer">Source and attribution</a></span>}{asset.visual_source?.type === "generated" && <span className="visual-source-note">AI-generated · {asset.visual_source.provider}</span>}</figcaption></figure>)}</div>}
                 {job.result?.video_url && <video controls preload="metadata" style={{ width: "min(100%, 320px)", marginTop: 10, borderRadius: 8 }} src={job.result.video_url}>Video preview</video>}
-                {job.payload?.pipeline?.id === "daily_science_video" && job.result?.pipeline?.qa_gate === "PASS" && Array.isArray(job.result?.assets) && job.result.assets.length === 4 && <LocalVideoRenderer jobId={job.id} assets={job.result.assets} />}
+                {job.payload?.pipeline?.id === "daily_science_video" && job.result?.pipeline?.qa_gate === "PASS" && Array.isArray(job.result?.assets) && job.result.assets.length >= 4 && job.result.assets.length <= 8 && <LocalVideoRenderer jobId={job.id} assets={job.result.assets} />}
                 {job.result?.output && <details className="job-result"><summary>View agent report</summary><pre>{job.result.output}</pre></details>}
                 {job.error_message && <span className="job-error">{job.error_message}</span>}
                 {job.status === "queued" && job.scheduled_at && new Date(job.scheduled_at) > new Date() && <span className="pipeline-progress">Paused by service quota · resumes {new Date(job.scheduled_at).toLocaleString()}</span>}
                 {job.status === "needs_review" && (() => {
                   const isDailyVideo = job.payload?.pipeline?.id === "daily_science_video";
                   const qaPassed = job.result?.pipeline?.qa_gate === "PASS";
-                  const visualsReady = job.result?.pipeline?.visual_assets_generated === true && Array.isArray(job.result?.assets) && job.result.assets.length === 4;
+                  const expectedScenes = job.result?.pipeline?.scene_count || job.result?.visual_asset_metadata?.scene_count || 0;\n                  const visualsReady = job.result?.pipeline?.visual_assets_generated === true && expectedScenes >= 4 && expectedScenes <= 8 && Array.isArray(job.result?.assets) && job.result.assets.length === expectedScenes;
                   const reviewBlocked = isDailyVideo && (!qaPassed || !visualsReady);
                   return (
                     <div className="approval-control">
-                      {reviewBlocked && <span className="job-error">Approval locked: editorial QA must pass and all four scene assets must be present.</span>}
+                      {reviewBlocked && <span className="job-error">Approval locked: editorial QA must pass and all planned scene visuals must be present.</span>}
                       <button type="button" onClick={() => approve(job)} disabled={busyId === job.id || reviewBlocked}>{busyId === job.id ? "Approving…" : "Approve"}</button>
                     </div>
                   );
@@ -97,7 +97,7 @@ export default function JobQueue() {
             </article>
           ))}
       </div>
-      <p className="panel-note">This is an owner review surface. Daily science videos can only be approved after editorial QA passes and all four scene assets are present. Approval is recorded in the job queue; it does not publish. The local renderer can create a narrated WebM draft in this browser. It is not uploaded or published automatically.</p>
+      <p className="panel-note">This is an owner review surface. Daily science videos can only be approved after editorial QA passes and every planned scene visual is present. Some visuals may be sourced from Wikimedia Commons under a displayed open licence. Approval is recorded in the job queue; it does not publish. The local renderer can create a narrated WebM draft in this browser. It is not uploaded or published automatically.</p>
     </section>
   );
 }
