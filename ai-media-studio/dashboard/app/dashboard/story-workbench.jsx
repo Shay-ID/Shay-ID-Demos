@@ -19,11 +19,15 @@ const rules = [
 export default function StoryWorkbench() {
   const [brief, setBrief] = useState(starterBrief);
   const [draft, setDraft] = useState("");
+  const [qaDraft, setQaDraft] = useState("");
   const [checked, setChecked] = useState([]);
   const [copied, setCopied] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [generationError, setGenerationError] = useState("");
   const [generationInfo, setGenerationInfo] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [reviewInfo, setReviewInfo] = useState("");
 
   const prompt = useMemo(() => [
     "Act as a senior short-form story producer and instructional editor.",
@@ -43,48 +47,82 @@ export default function StoryWorkbench() {
     "Keep the story original. Do not copy or closely paraphrase an existing script, story, creator, or distinctive style. Do not claim that you browsed or verified anything."
   ].join("\n"), [brief]);
 
+  async function getAccessToken() {
+    const supabase = createClient();
+    const { data: { session }, error } = await supabase.auth.getSession();
+    if (error || !session?.access_token) {
+      throw new Error("Your sign-in session could not be found. Sign out and sign in again, then retry.");
+    }
+    return session.access_token;
+  }
+
+  async function callGateway(agentId, objective) {
+    if (objective.length < 12 || objective.length > 8000) {
+      throw new Error("The request is outside the gateway's 8,000-character limit. Shorten the story draft and try again.");
+    }
+    const token = await getAccessToken();
+    const response = await fetch(GATEWAY_URL, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ agent_id: agentId, objective })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error || `The AI gateway returned an error (HTTP ${response.status}).`);
+    }
+    if (typeof result.output !== "string" || !result.output.trim()) {
+      throw new Error("The AI gateway responded, but the generated result was empty.");
+    }
+    return result;
+  }
+
   async function generateWithAI() {
     setGenerationError("");
     setGenerationInfo("");
-    if (prompt.length < 12 || prompt.length > 3000) {
-      setGenerationError("The brief is too long for this first test. Shorten it so the complete production prompt is under 3,000 characters.");
+    if (prompt.length < 12 || prompt.length > 8000) {
+      setGenerationError("The brief is too long. Shorten it so the complete production prompt is under 8,000 characters.");
       return;
     }
-
     setGenerating(true);
     try {
-      const supabase = createClient();
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !session?.access_token) {
-        throw new Error("Your sign-in session could not be found. Sign out and sign in again, then retry.");
-      }
-
-      const response = await fetch(GATEWAY_URL, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${session.access_token}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          agent_id: "media_studio",
-          objective: prompt
-        })
-      });
-
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(result.error || `The AI gateway returned an error (HTTP ${response.status}).`);
-      }
-      if (typeof result.output !== "string" || !result.output.trim()) {
-        throw new Error("The AI gateway responded, but the generated result was empty.");
-      }
-
+      const result = await callGateway("media_studio", prompt);
       setDraft(result.output);
+      setQaDraft("");
+      setReviewError("");
+      setReviewInfo("");
       setGenerationInfo(`Generated with ${result.model || "Cloudflare Workers AI"}. This is a draft and still needs your review.`);
     } catch (error) {
       setGenerationError(error instanceof Error ? error.message : "Generation failed. Please try again.");
     } finally {
       setGenerating(false);
+    }
+  }
+
+  async function runEditorialQA() {
+    setReviewError("");
+    setReviewInfo("");
+    const objective = [
+      "You are the editorial quality reviewer for a short-form story production studio.",
+      "Review the complete production pack below. Do not claim external research or plagiarism checks were performed.",
+      "Check: narrative logic and continuity; character, setting and terminology consistency; whether the reveal is properly established; whether the ending pays off the setup; narration word count and realistic 45-60 second timing; timestamps and shot-list alignment; caption alignment; factual/scientific claims and verification notes; originality risks; production feasibility and accessibility.",
+      "Be specific. Identify contradictions and explain why they matter. Calculate the voiceover word count from the script itself, excluding headings and timestamps, and estimate duration at 130-150 words per minute. If the script is outside the target, say so.",
+      "Return these sections: 1) Overall verdict (Ready for revision / Needs major revision). 2) Critical continuity and logic issues. 3) Timing and word-count check. 4) Fact, originality and production risks. 5) A revised, internally consistent production pack with all original sections retained. Do not invent sources or claim that originality is proven.",
+      "",
+      "PRODUCTION PACK TO REVIEW:",
+      draft
+    ].join("\n");
+    setReviewing(true);
+    try {
+      const result = await callGateway("media_quality", objective);
+      setQaDraft(result.output);
+      setReviewInfo(`Editorial QA completed with ${result.model || "Cloudflare Workers AI"}. Review the findings before applying the revision.`);
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : "Editorial QA failed. Please try again.");
+    } finally {
+      setReviewing(false);
     }
   }
 
@@ -98,12 +136,12 @@ export default function StoryWorkbench() {
     }
   }
 
-  function downloadDraft() {
-    const blob = new Blob([draft], { type: "text/markdown;charset=utf-8" });
+  function downloadText(text, filename) {
+    const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "media-studio-draft.md";
+    anchor.download = filename;
     anchor.click();
     URL.revokeObjectURL(url);
   }
@@ -114,14 +152,14 @@ export default function StoryWorkbench() {
         <div><span className="eyebrow">PRODUCTION / AI-ASSISTED WORKFLOW</span><h2 id="story-workbench-heading">Story production workbench</h2></div>
         <span className="count neutral">Gateway deployed</span>
       </div>
-      <p className="workbench-intro">Your first live AI connection is ready to test. Submit a story brief to the private Cloudflare Worker. Your Supabase sign-in is checked before generation. Nothing is published automatically.</p>
+      <p className="workbench-intro">Generate an original story pack, then run a separate editorial QA pass for continuity, timing, factual-risk and production checks. Nothing is published automatically.</p>
       <div className="workbench-form">
         <label htmlFor="story-brief">Story brief</label>
         <textarea id="story-brief" value={brief} onChange={(event) => setBrief(event.target.value)} rows={4} />
         <label htmlFor="production-prompt">Production prompt sent to the AI</label>
         <textarea id="production-prompt" value={prompt} readOnly rows={12} />
         <div className="workbench-actions">
-          <button type="button" onClick={generateWithAI} disabled={generating || !brief.trim()}>{generating ? "Generating…" : "Generate with AI"}</button>
+          <button type="button" onClick={generateWithAI} disabled={generating || reviewing || !brief.trim()}>{generating ? "Generating…" : "Generate with AI"}</button>
           <button type="button" onClick={copyPrompt}>{copied ? "Copied" : "Copy prompt"}</button>
         </div>
         {generationError && <p className="workbench-error" role="alert">{generationError}</p>}
@@ -130,8 +168,23 @@ export default function StoryWorkbench() {
       <div className="workbench-result">
         <div className="workbench-result-head"><strong>AI-generated draft</strong><span>Editable · not approved for publishing</span></div>
         <textarea aria-label="AI-generated story pack" className="draft-editor" placeholder="Your AI-generated production pack will appear here…" value={draft} onChange={(event) => setDraft(event.target.value)} rows={12} />
-        <div className="workbench-actions"><button type="button" onClick={downloadDraft} disabled={!draft.trim()}>Download draft (.md)</button></div>
+        <div className="workbench-actions">
+          <button type="button" onClick={() => downloadText(draft, "media-studio-draft.md")} disabled={!draft.trim()}>Download draft (.md)</button>
+          <button type="button" onClick={runEditorialQA} disabled={!draft.trim() || reviewing || generating}>{reviewing ? "Reviewing…" : "Run editorial QA"}</button>
+        </div>
+        {reviewError && <p className="workbench-error" role="alert">{reviewError}</p>}
+        {reviewInfo && <p className="queue-message" role="status">{reviewInfo}</p>}
       </div>
+      {qaDraft && (
+        <div className="workbench-result">
+          <div className="workbench-result-head"><strong>Editorial QA report and proposed revision</strong><span>Separate review · not applied yet</span></div>
+          <textarea aria-label="Editorial QA report and proposed revised story pack" className="draft-editor" value={qaDraft} onChange={(event) => setQaDraft(event.target.value)} rows={16} />
+          <div className="workbench-actions">
+            <button type="button" onClick={() => { setDraft(qaDraft); setQaDraft(""); setReviewInfo("The proposed QA revision has replaced the working draft. Review it before approval."); }}>Apply revised draft</button>
+            <button type="button" onClick={() => downloadText(qaDraft, "media-studio-editorial-qa.md")}>Download QA report (.md)</button>
+          </div>
+        </div>
+      )}
       <div className="editorial-check">
         <div className="workbench-result-head"><strong>Human editorial gate</strong><span>{checked.length} / {rules.length} checked</span></div>
         {rules.map((rule, index) => (
@@ -140,7 +193,7 @@ export default function StoryWorkbench() {
             <span>{rule}</span>
           </label>
         ))}
-        <p className="workbench-intro">This checklist is a review aid, not an automated fact-check or approval. Verify claims and rights before publishing.</p>
+        <p className="workbench-intro">AI QA is an editorial assistant, not a verified plagiarism scan or external fact-check. Check factual claims and rights before publishing.</p>
       </div>
     </section>
   );
