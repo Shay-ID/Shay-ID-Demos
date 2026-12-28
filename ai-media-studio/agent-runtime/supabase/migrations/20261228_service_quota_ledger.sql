@@ -15,22 +15,35 @@ grant select, insert, update on public.service_usage_daily to service_role;
 create or replace function public.reserve_daily_service_quota(
   p_service text,
   p_units bigint,
-  p_daily_limit bigint
+  p_daily_limit bigint,
+  p_period text default 'day'
 ) returns jsonb
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
-  v_date date := (now() at time zone 'utc')::date;
+  v_today date := (now() at time zone 'utc')::date;
+  v_date date;
+  v_period text := coalesce(p_period, 'day');
   v_used bigint;
   v_allowed boolean := false;
-  v_reset timestamptz := ((v_date + 1)::timestamp at time zone 'utc');
+  v_reset timestamptz;
 begin
   if p_service is null or length(trim(p_service)) = 0
      or p_units is null or p_units <= 0
      or p_daily_limit is null or p_daily_limit <= 0 then
     raise exception 'Invalid quota reservation';
+  end if;
+
+  if v_period = 'day' then
+    v_date := v_today;
+    v_reset := ((v_today + 1)::timestamp at time zone 'utc');
+  elsif v_period = 'month' then
+    v_date := date_trunc('month', v_today::timestamp)::date;
+    v_reset := ((v_date + interval '1 month') at time zone 'utc');
+  else
+    raise exception 'Unsupported quota period';
   end if;
 
   insert into public.service_usage_daily(service, usage_date_utc, reserved_units)
@@ -61,5 +74,6 @@ begin
 end;
 $$;
 
-revoke all on function public.reserve_daily_service_quota(text, bigint, bigint) from public, anon, authenticated;
-grant execute on function public.reserve_daily_service_quota(text, bigint, bigint) to service_role;
+drop function if exists public.reserve_daily_service_quota(text, bigint, bigint);
+revoke all on function public.reserve_daily_service_quota(text, bigint, bigint, text) from public, anon, authenticated;
+grant execute on function public.reserve_daily_service_quota(text, bigint, bigint, text) to service_role;
