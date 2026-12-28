@@ -71,8 +71,9 @@ export default function JobQueue() {
             <article className="queue-item" key={job.id}>
               <div className="queue-item-copy">
                 <strong>{String(job.capability || "Production task").replaceAll("_", " ")}</strong>
-                {job.payload?.pipeline?.id === "daily_science_video" && <span className="pipeline-progress">Daily science video · {job.status === "needs_review" ? "All 3 stages complete" : `Stage ${(job.payload.pipeline.stage_index ?? 0) + 1} of 3`}</span>}
+                {job.payload?.pipeline?.id === "daily_science_video" && <span className="pipeline-progress">Daily science video · {job.status === "needs_review" ? (job.result?.pipeline?.visual_assets_generated ? "QA passed · visual assets ready" : job.result?.pipeline?.qa_gate === "REVISE_OR_UNCLEAR" ? "QA hold · owner review required" : "Ready for owner review") : `Stage ${(job.payload.pipeline.stage_index ?? 0) + 1} of 4`}</span>}
                 <span>{job.objective}</span>
+                {Array.isArray(job.result?.assets) && job.result.assets.length > 0 && <div className="visual-asset-grid">{job.result.assets.map((asset, index) => <figure className="visual-asset" key={asset.storage_path || index}><img src={asset.preview_url} alt={asset.title || `Generated scene ${index + 1}`} loading="lazy" /><figcaption><strong>{asset.title || `Scene ${index + 1}`}</strong>{asset.narration && <span>{asset.narration}</span>}</figcaption></figure>)}</div>}
                 {job.result?.video_url && <video controls preload="metadata" style={{ width: "min(100%, 320px)", marginTop: 10, borderRadius: 8 }} src={job.result.video_url}>Video preview</video>}
                 {job.result?.output && <details className="job-result"><summary>View agent report</summary><pre>{job.result.output}</pre></details>}
                 {job.error_message && <span className="job-error">{job.error_message}</span>}
@@ -82,7 +83,7 @@ export default function JobQueue() {
             </article>
           ))}
       </div>
-      <p className="panel-note">This is an owner review surface. Approval is recorded in the job queue; platform publishing is not yet connected.</p>
+      <p className="panel-note">This is an owner review surface. Approval is recorded in the job queue. Generated scene images are previews, not a rendered MP4; narration audio and platform publishing are not connected yet.</p>
     </section>
   );
 }
