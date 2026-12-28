@@ -176,7 +176,7 @@ async function fetchCommonsFallback(scene, env, headers, index) {
     const meta = info?.extmetadata || {};
     const license = String(meta.LicenseShortName?.value || "").trim();
     const licenseUrl = String(meta.LicenseUrl?.value || "").trim();
-    const allowedLicense = /^(CC0|Public domain|CC BY(?:-[A-Z]+)?(?:\s|$)|CC BY-SA(?:-[A-Z]+)?(?:\\s|$))/i.test(license);
+    const allowedLicense = /^(CC0|Public domain|CC BY(?:-[A-Z]+)?(?:\s|$)|CC BY-SA(?:-[A-Z]+)?(?:\s|$))/i.test(license);
     if (!info?.thumburl || !allowedLicense) return null;
     return { title: page.title, url: info.thumburl, source_page: info.descriptionurl, license, license_url: licenseUrl, artist: String(meta.Artist?.value || "Unknown").replace(/<[^>]*>/g, "").slice(0, 300), attribution: String(meta.Attribution?.value || "").replace(/<[^>]*>/g, "").slice(0, 500) };
   }).filter(Boolean);
