@@ -476,7 +476,9 @@ export default {
     ].join(" ");
 
     try {
-      const result = await env.AI.run(env.AI_MODEL, {
+      if (!env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: "Quota guard is unavailable. AI generation is paused safely." }, 503, cors);
+      const quotaHeaders = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY, "Content-Type": "application/json" };
+      const generationInput = {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: `Agent: ${agentId}\n\nObjective:\n${objective}` },
@@ -484,7 +486,8 @@ export default {
         max_completion_tokens: 3000,
         chat_template_kwargs: { enable_thinking: false },
         temperature: 0.6,
-      });
+      };
+      const result = await runMeteredTextAI(env, quotaHeaders, generationInput, generationInput);
 
       const output = extractModelText(result);
       if (!output) return json({ error: "The AI model responded, but no usable text was returned. Please retry once; if it repeats, check the model response format in Cloudflare." }, 502, cors);
