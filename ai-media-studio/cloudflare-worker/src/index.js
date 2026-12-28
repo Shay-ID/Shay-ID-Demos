@@ -1,3 +1,72 @@
+function decodeXml(value) {
+  return value
+    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
+}
+
+function parseRssItems(xml, source, limit = 8) {
+  const items = [];
+  const matches = xml.match(/<item\\b[\\s\\S]*?<\\/item>/gi) || [];
+  for (const item of matches.slice(0, limit)) {
+    const field = (tag) => {
+      const match = item.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">", "i"));
+      return match ? decodeXml(match[1].replace(/<[^>]+>/g, " ").trim()) : "";
+    };
+    const title = field("title");
+    const link = field("link");
+    const pubDate = field("pubDate");
+    const description = field("description").slice(0, 500);
+    if (title) items.push({ source, title, link, published: pubDate, context: description });
+  }
+  return items;
+}
+
+function parseAtomEntries(xml, source, limit = 8) {
+  const entries = [];
+  const matches = xml.match(/<entry\\b[\\s\\S]*?<\\/entry>/gi) || [];
+  for (const entry of matches.slice(0, limit)) {
+    const titleMatch = entry.match(/<title(?:\\s[^>]*)?>([\\s\\S]*?)<\\/title>/i);
+    const linkMatch = entry.match(/<link\\b[^>]*href=["']([^"']+)["'][^>]*\\/?\\s*>/i);
+    const dateMatch = entry.match(/<published>([\\s\\S]*?)<\\/published>/i) || entry.match(/<updated>([\\s\\S]*?)<\\/updated>/i);
+    const summaryMatch = entry.match(/<(?:summary|content)(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:summary|content)>/i);
+    const title = titleMatch ? decodeXml(titleMatch[1].replace(/<[^>]+>/g, " ").trim()) : "";
+    if (title) entries.push({ source, title, link: linkMatch?.[1] || "", published: dateMatch?.[1] || "", context: summaryMatch ? decodeXml(summaryMatch[1].replace(/<[^>]+>/g, " ").slice(0,500)) : "" });
+  }
+  return entries;
+}
+
+async function fetchFeed(url, source, parser) {
+  try {
+    const response = await fetch(url, { headers: { Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml", "User-Agent": "ScienceStoryStudio/1.0 (trend discovery)" }, signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return { source, ok: false, status: response.status, items: [] };
+    const xml = await response.text();
+    return { source, ok: true, items: parser(xml, source) };
+  } catch (error) {
+    return { source, ok: false, error: error?.name || "fetch_failed", items: [] };
+  }
+}
+
+async function collectScienceSignals() {
+  const feeds = [
+    ["Google Trends US", "https://trends.google.com/trending/rss?geo=US", parseRssItems],
+    ["Google Trends UK", "https://trends.google.com/trending/rss?geo=GB", parseRssItems],
+    ["Google Trends Canada", "https://trends.google.com/trending/rss?geo=CA", parseRssItems],
+    ["Google Trends Germany", "https://trends.google.com/trending/rss?geo=DE", parseRssItems],
+    ["arXiv astronomy", "https://export.arxiv.org/api/query?search_query=cat:astro-ph.*&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries],
+    ["arXiv quantum physics", "https://export.arxiv.org/api/query?search_query=cat:quant-ph&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries],
+    ["arXiv neuroscience", "https://export.arxiv.org/api/query?search_query=cat:q-bio.NC&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries]
+  ];
+  const results = await Promise.all(feeds.map(([source, url, parser]) => fetchFeed(url, source, parser)));
+  const items = results.flatMap(result => result.items);
+  return {
+    collected_at: new Date().toISOString(),
+    feeds: results.map(({ source, ok, status, error, items }) => ({ source, ok, status: status || null, error: error || null, item_count: items.length })),
+    items: items.slice(0, 50)
+  };
+}
+
 async function processQueuedJob(env) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) { console.error('Runner paused: missing SUPABASE_SERVICE_ROLE_KEY.'); return; }
   const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' };
@@ -26,9 +95,11 @@ async function processQueuedJob(env) {
         'Do not invent a source list to make a story look researched. Prefer fewer defensible ideas over sensational unsupported claims.'
       );
     }
-    const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload:\n' + JSON.stringify(job.payload || {}) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 });
+    const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals() : null;
+    const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}) };
+    const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\\nCapability: ' + job.capability + '\\nObjective:\\n' + job.objective + '\\nPayload and retrieved source signals:\\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 });
     const output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
-    const save = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'needs_review', result: { output, agent_id: job.agent_id, model: env.AI_MODEL, usage: result?.usage || null }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
+    const save = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'needs_review', result: { output, agent_id: job.agent_id, model: env.AI_MODEL, usage: result?.usage || null, trend_signal_metadata: trendSignals ? { collected_at: trendSignals.collected_at, feeds: trendSignals.feeds, item_count: trendSignals.items.length } : null }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
     if (!save.ok) throw new Error('Could not save job result: ' + save.status);
   } catch (error) {
     console.error('Background job failed:', error?.message || String(error));
