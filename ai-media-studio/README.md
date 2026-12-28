@@ -1,6 +1,6 @@
-# ExempliQ | Media & Commerce
+# AI Media & Commerce Network
 
-ExempliQ is a browser-first AI-assisted business with two independent production pipelines and a shared Master Orchestrator.
+A browser-first AI-assisted business with two independent production pipelines and a shared Master Orchestrator.
 
 ## Pipeline A: Trending media
 1. Media Trend Intelligence Agent identifies trending topics and short-video formats across permitted public sources and niches.
