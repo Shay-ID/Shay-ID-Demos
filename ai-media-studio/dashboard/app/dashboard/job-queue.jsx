@@ -77,13 +77,24 @@ export default function JobQueue() {
                 {job.result?.video_url && <video controls preload="metadata" style={{ width: "min(100%, 320px)", marginTop: 10, borderRadius: 8 }} src={job.result.video_url}>Video preview</video>}
                 {job.result?.output && <details className="job-result"><summary>View agent report</summary><pre>{job.result.output}</pre></details>}
                 {job.error_message && <span className="job-error">{job.error_message}</span>}
-                {job.status === "needs_review" && <button type="button" onClick={() => approve(job)} disabled={busyId === job.id}>{busyId === job.id ? "Approving…" : "Approve"}</button>}
+                {job.status === "needs_review" && (() => {
+                  const isDailyVideo = job.payload?.pipeline?.id === "daily_science_video";
+                  const qaPassed = job.result?.pipeline?.qa_gate === "PASS";
+                  const visualsReady = job.result?.pipeline?.visual_assets_generated === true && Array.isArray(job.result?.assets) && job.result.assets.length === 4;
+                  const reviewBlocked = isDailyVideo && (!qaPassed || !visualsReady);
+                  return (
+                    <div className="approval-control">
+                      {reviewBlocked && <span className="job-error">Approval locked: editorial QA must pass and all four scene assets must be present.</span>}
+                      <button type="button" onClick={() => approve(job)} disabled={busyId === job.id || reviewBlocked}>{busyId === job.id ? "Approving…" : "Approve"}</button>
+                    </div>
+                  );
+                })()}
               </div>
               <em>{String(job.status).replaceAll("_", " ")}</em>
             </article>
           ))}
       </div>
-      <p className="panel-note">This is an owner review surface. Approval is recorded in the job queue. Generated scene images are previews, not a rendered MP4; narration audio and platform publishing are not connected yet.</p>
+      <p className="panel-note">This is an owner review surface. Daily science videos can only be approved after editorial QA passes and all four scene assets are present. Approval is recorded in the job queue; it does not publish. Scene images are not a rendered MP4, and narration audio and platform publishing are not connected yet.</p>
     </section>
   );
 }
