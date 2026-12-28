@@ -31,7 +31,7 @@ export default function StoryWorkbench() {
 
   const prompt = useMemo(() => [
     "Act as a senior short-form story producer and instructional editor.",
-    "Create one complete, original, faceless-video production pack from this brief:",
+    "Create one complete, original, faceless-video production pack from this brief. HARD OUTPUT LIMIT: keep your complete response below 30,000 characters. The request and response must stay within the 35,000-character system limit. Be concise, do not repeat instructions, and never exceed the limit. If needed, prioritize all required sections in compact form rather than writing long explanations:",
     brief.trim(),
     "",
     "Return these sections in order:",
@@ -57,8 +57,8 @@ export default function StoryWorkbench() {
   }
 
   async function callGateway(agentId, objective) {
-    if (objective.length < 12 || objective.length > 12000) {
-      throw new Error("The request is outside the gateway's 12,000-character limit. Shorten the story draft and try again.");
+    if (objective.length < 12 || objective.length > 35000) {
+      throw new Error("The request is outside the gateway's 35,000-character limit. Shorten the story draft and try again.");
     }
     const token = await getAccessToken();
     const response = await fetch(GATEWAY_URL, {
@@ -83,7 +83,7 @@ export default function StoryWorkbench() {
     setGenerationError("");
     setGenerationInfo("");
     if (prompt.length < 12 || prompt.length > 8000) {
-      setGenerationError("The brief is too long. Shorten it so the complete production prompt is under 12,000 characters.");
+      setGenerationError("The brief is too long. Shorten it so the complete production prompt is under 35,000 characters.");
       return;
     }
     setGenerating(true);
@@ -105,7 +105,7 @@ export default function StoryWorkbench() {
     setReviewError("");
     setReviewInfo("");
     const objective = [
-      "You are the editorial quality reviewer for a short-form story production studio.",
+      "You are the editorial quality reviewer for a short-form story production studio. HARD OUTPUT LIMIT: keep your complete response below 30,000 characters and within the 35,000-character system limit. The full input production pack may be up to 35,000 characters. Do not quote the entire original draft back. Be concise, preserve all required sections in compact form, and never exceed the response limit. If the source pack is too large to review fully, state that clearly and request a shorter input instead of silently omitting sections.",
       "Review the complete production pack below. Do not claim external research or plagiarism checks were performed.",
       "Audit the story as a strict continuity editor, not a cheerleader. Build a private consistency map before writing: identify the exact setting, who the subject is, where they are, what the system controls, what each technical term refers to, and what causes each event. Every term introduced in the premise, script, visuals and captions must refer to the same world and same subject.",
       "Check narrative cause-and-effect; character, setting and terminology consistency; whether every reveal is prepared; whether the ending pays off the setup; whether the shot list and captions match the script; factual/scientific claims; originality risks; accessibility and realistic production feasibility. Flag contradictions between premise, script, shots, captions and production notes, not only contradictions inside the voiceover.",
