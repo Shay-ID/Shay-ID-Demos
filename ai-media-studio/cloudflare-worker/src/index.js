@@ -1,3 +1,23 @@
+async function processQueuedJob(env) {
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) { console.error('Runner paused: missing SUPABASE_SERVICE_ROLE_KEY.'); return; }
+  const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' };
+  let job = null;
+  try {
+    const list = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?select=id,agent_id,capability,objective,payload,attempts&status=eq.queued&order=created_at.asc&limit=1', { headers });
+    if (!list.ok) throw new Error('Could not read queue: ' + list.status);
+    const rows = await list.json(); if (!rows.length) return; job = rows[0];
+    const claim = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id + '&status=eq.queued', { method: 'PATCH', headers, body: JSON.stringify({ status: 'running', started_at: new Date().toISOString(), attempts: (job.attempts || 0) + 1, updated_at: new Date().toISOString() }) });
+    if (!claim.ok) throw new Error('Could not claim job: ' + claim.status);
+    const claimed = await claim.json(); if (!claimed.length) return;
+    const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: 'You are a specialist agent in a private studio. Produce original, practical work for the assigned capability. Do not claim to browse, verify facts, generate media files, or publish unless those actions actually occurred. Flag factual claims needing verification and rights/accessibility risks. Return work for human review only. Keep output concise and below 20,000 characters.' }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload:\n' + JSON.stringify(job.payload || {}) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.5 });
+    const output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
+    const save = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'needs_review', result: { output, agent_id: job.agent_id, model: env.AI_MODEL, usage: result?.usage || null }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
+    if (!save.ok) throw new Error('Could not save job result: ' + save.status);
+  } catch (error) {
+    console.error('Background job failed:', error?.message || String(error));
+    if (job?.id) { try { await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'failed', error_message: 'Background agent failed. Check Worker logs before retrying.', finished_at: new Date().toISOString(), updated_at: new Date().toISOString() }) }); } catch (ignored) {} }
+  }
+}
 const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), {
     status,
@@ -45,7 +65,7 @@ function corsHeaders(origin, env) {
   };
 }
 
-export default {
+export default {\n  async scheduled(controller, env, ctx) { ctx.waitUntil(processQueuedJob(env)); },
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     const allowed = allowedOrigins(env);
