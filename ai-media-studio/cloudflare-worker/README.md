@@ -4,11 +4,13 @@ This Worker is the private inference gateway for the Media & Commerce Studio das
 
 ## Security
 
-- Only the configured production Netlify dashboard origin and the exact PR #9 deploy-preview origin are allowed by CORS. No wildcard origins are used.
+- Only the configured production Netlify dashboard origin and the exact PR #12 deploy-preview origin are allowed by CORS. No wildcard origins are used.
 - Every generation request must carry the signed-in Supabase access token.
 - The Worker validates that token with Supabase Auth and checks the returned user ID against the configured owner ID.
 - The Worker never exposes Cloudflare credentials to the browser.
 - Requests are limited to 3,000 characters and model output is capped at 1,600 completion tokens.
+- Trend research retrieves Google Trends Trending Now RSS and arXiv submission feeds. These are different signal types: Google Trends is search-interest context, while arXiv is recent research discovery, not audience demand or proof.
+- Science research output receives a second evidence-audit pass and source-ID traceability check. This is not a substitute for independent scientific fact-checking.
 - Generated material is returned for human review; this service does not publish content.
 
 ## AI model and free-tier guard
@@ -17,7 +19,7 @@ The initial model is `@cf/zai-org/glm-4.7-flash`. Check the current Cloudflare W
 
 ## Deploy
 
-Run the GitHub Actions workflow **Deploy Cloudflare AI gateway** manually from the `feat/dashboard-ai-generation` branch when testing the PR #9 preview. It uses repository secrets:
+Run the GitHub Actions workflow **Deploy Cloudflare AI gateway** manually from the `fix/dashboard-ai-pr9-rebased` branch when testing the PR #12 preview. It uses repository secrets:
 
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_WORKERS_DEPLOY_TOKEN`
