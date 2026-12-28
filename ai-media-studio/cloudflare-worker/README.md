@@ -11,7 +11,8 @@ This Worker is the private inference gateway for the Media & Commerce Studio das
 - Requests are limited to 3,000 characters and model output is capped at 1,600 completion tokens.
 - Trend research retrieves Google Trends Trending Now RSS and arXiv submission feeds. These are different signal types: Google Trends is search-interest context, while arXiv is recent research discovery, not audience demand or proof.
 - Science research output receives a second evidence-audit pass and source-ID traceability check. This is not a substitute for independent scientific fact-checking.
-- Generated material is returned for human review; this service does not publish content.
+- The scheduled runner starts one daily science-video workflow (UTC) and advances the same queue item through research, script/production planning, and editorial QA. The completed package is returned for owner review.
+- The current pipeline produces research, a script, and a production plan only. It does not render an MP4, create/upload finished video assets, or publish content.
 
 ## AI model and free-tier guard
 
@@ -24,4 +25,4 @@ Run the GitHub Actions workflow **Deploy Cloudflare AI gateway** manually from t
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_WORKERS_DEPLOY_TOKEN`
 
-The Worker URL is called by the dashboard story workbench.
+The Worker URL is called by the dashboard story workbench. The scheduled queue runner is separate and is activated by the Worker's cron trigger.
