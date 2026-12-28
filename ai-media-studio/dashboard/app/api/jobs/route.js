@@ -74,3 +74,36 @@ export async function POST(request) {
   if (error) return NextResponse.json({ error: "The job could not be queued. Confirm the Supabase schema has been applied." }, { status: 500 });
   return NextResponse.json({ job: data, message: "Job added to the owner queue. The scheduled runner will check for it automatically; execution must be verified." }, { status: 201 });
 }
+
+
+export async function PATCH(request) {
+  const supabase = await createClient();
+  if (!supabase) return NextResponse.json({ error: "Database connection is not configured." }, { status: 503 });
+
+  const { data: claims, error: authError } = await supabase.auth.getClaims();
+  const ownerId = process.env.OWNER_USER_ID;
+  if (authError || !claims?.claims?.sub || !ownerId || claims.claims.sub !== ownerId) {
+    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
+
+  let body;
+  try { body = await request.json(); }
+  catch { return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 }); }
+
+  if (body.action !== "approve" || typeof body.job_id !== "string") {
+    return NextResponse.json({ error: "Unsupported approval action." }, { status: 400 });
+  }
+
+  const { data, error } = await supabase
+    .from("jobs")
+    .update({ status: "approved", updated_at: new Date().toISOString() })
+    .eq("id", body.job_id)
+    .eq("owner_id", ownerId)
+    .eq("status", "needs_review")
+    .select("id, status")
+    .maybeSingle();
+
+  if (error) return NextResponse.json({ error: "Approval could not be saved." }, { status: 500 });
+  if (!data) return NextResponse.json({ error: "This item is no longer awaiting approval." }, { status: 409 });
+  return NextResponse.json({ job: data, message: "Owner approval recorded." });
+}
