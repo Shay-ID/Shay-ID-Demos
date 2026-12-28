@@ -57,8 +57,8 @@ export default function StoryWorkbench() {
   }
 
   async function callGateway(agentId, objective) {
-    if (objective.length < 12 || objective.length > 8000) {
-      throw new Error("The request is outside the gateway's 8,000-character limit. Shorten the story draft and try again.");
+    if (objective.length < 12 || objective.length > 12000) {
+      throw new Error("The request is outside the gateway's 12,000-character limit. Shorten the story draft and try again.");
     }
     const token = await getAccessToken();
     const response = await fetch(GATEWAY_URL, {
@@ -83,7 +83,7 @@ export default function StoryWorkbench() {
     setGenerationError("");
     setGenerationInfo("");
     if (prompt.length < 12 || prompt.length > 8000) {
-      setGenerationError("The brief is too long. Shorten it so the complete production prompt is under 8,000 characters.");
+      setGenerationError("The brief is too long. Shorten it so the complete production prompt is under 12,000 characters.");
       return;
     }
     setGenerating(true);
