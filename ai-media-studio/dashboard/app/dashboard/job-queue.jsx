@@ -57,9 +57,9 @@ export default function JobQueue() {
   const review = jobs.filter(job => job.status === "needs_review");
   const active = jobs.filter(job => ["queued", "running"].includes(job.status));
   return (
-    <section className="panel queue-panel" id="job-queue">
+    <section className="panel queue-panel" id="approvals">
       <div className="panel-heading">
-        <div><span className="eyebrow">OWNER CONTROL</span><h2>Production activity</h2></div>
+        <div><span className="eyebrow">OWNER CONTROL</span><h2>Approval centre</h2></div>
         <span className="count neutral">{review.length} awaiting review</span>
       </div>
       {message && <p className="queue-message" role="status">{message}</p>}
