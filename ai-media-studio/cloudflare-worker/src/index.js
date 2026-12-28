@@ -102,8 +102,38 @@ async function processQueuedJob(env) {
     const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals() : null;
     const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}) };
     const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload and retrieved source signals:\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 });
-    const output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
-    const save = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'needs_review', result: { output, agent_id: job.agent_id, model: env.AI_MODEL, usage: result?.usage || null, trend_signal_metadata: trendSignals ? { collected_at: trendSignals.collected_at, feeds: trendSignals.feeds, item_count: trendSignals.items.length } : null }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
+    let output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
+    let evidenceAudit = null;
+    if (job.capability === 'trend_research') {
+      const audit = await env.AI.run(env.AI_MODEL, {
+        messages: [
+          { role: 'system', content: 'You are a strict evidence auditor. The source registry supplied by the system is the only allowed source of current evidence. For each candidate, check that cited source IDs exist and that claims are supported by the supplied title and abstract/context. Separate Google Trends search-interest signals from arXiv scientific submissions. Never treat an arXiv abstract as proof, peer review, or audience demand. Remove invented details, unsupported sample sizes, causal claims, statistics, and practical applications. Rewrite conservatively. Do not add sources from memory. Every paper citation must use the exact source ID in the form [[S001]] and exact supplied URL. End with an EVIDENCE AUDIT table listing each candidate, source IDs, unsupported claims removed or flagged, and SOURCE-TRACEABLE or NOT SOURCE-TRACEABLE. A traceable citation is not proof the claim is true.' },
+          { role: 'user', content: 'SOURCE REGISTRY:\n' + JSON.stringify(trendSignals.items) + '\n\nDRAFT REPORT:\n' + output }
+        ],
+        max_completion_tokens: 3000,
+        chat_template_kwargs: { enable_thinking: false },
+        temperature: 0.1
+      });
+      const audited = extractModelText(audit);
+      if (audited) output = audited;
+      const citedIds = [...new Set([...output.matchAll(/\\[\\[(S\\d{3})\\]\\]/g)].map(match => match[1]))];
+      const validIds = new Set(trendSignals.items.map(item => item.source_id));
+      const invalidIds = citedIds.filter(id => !validIds.has(id));
+      const citedUrls = trendSignals.items.filter(item => item.link && output.includes(item.link)).map(item => item.source_id);
+      evidenceAudit = {
+        cited_source_ids: citedIds,
+        invalid_source_ids: invalidIds,
+        source_urls_present: citedUrls,
+        source_registry_count: trendSignals.items.length,
+        reference_check: invalidIds.length ? 'BLOCKED_INVALID_SOURCE_IDS' : citedIds.length ? 'SOURCE_IDS_MATCH_REGISTRY_NOT_FACT_VERIFIED' : 'BLOCKED_NO_SOURCE_IDS'
+      };
+      output += '\n\n---\n### Automated evidence gate\n- Reference check: ' + evidenceAudit.reference_check +
+        '\n- Source IDs cited: ' + (citedIds.join(', ') || 'None') +
+        '\n- Invalid source IDs: ' + (invalidIds.join(', ') || 'None') +
+        '\n- Matching source URLs included: ' + (citedUrls.join(', ') || 'None') +
+        '\n- This checks citation traceability only. It does not independently establish scientific truth, peer review, or publication readiness. Human editorial fact-check remains required.';
+    }
+    const save = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'needs_review', result: { output, agent_id: job.agent_id, model: env.AI_MODEL, usage: result?.usage || null, trend_signal_metadata: trendSignals ? { collected_at: trendSignals.collected_at, feeds: trendSignals.feeds, item_count: trendSignals.items.length, evidence_audit: evidenceAudit } : null }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
     if (!save.ok) throw new Error('Could not save job result: ' + save.status);
   } catch (error) {
     console.error('Background job failed:', error?.message || String(error));
