@@ -79,6 +79,7 @@ export default function JobQueue() {
                 {job.payload?.pipeline?.id === "daily_science_video" && job.result?.pipeline?.qa_gate === "PASS" && Array.isArray(job.result?.assets) && job.result.assets.length === 4 && <LocalVideoRenderer jobId={job.id} assets={job.result.assets} />}
                 {job.result?.output && <details className="job-result"><summary>View agent report</summary><pre>{job.result.output}</pre></details>}
                 {job.error_message && <span className="job-error">{job.error_message}</span>}
+                {job.status === "queued" && job.scheduled_at && new Date(job.scheduled_at) > new Date() && <span className="pipeline-progress">Paused by service quota · resumes {new Date(job.scheduled_at).toLocaleString()}</span>}
                 {job.status === "needs_review" && (() => {
                   const isDailyVideo = job.payload?.pipeline?.id === "daily_science_video";
                   const qaPassed = job.result?.pipeline?.qa_gate === "PASS";
@@ -96,7 +97,7 @@ export default function JobQueue() {
             </article>
           ))}
       </div>
-      <p className="panel-note">This is an owner review surface. Daily science videos can only be approved after editorial QA passes and all four scene assets are present. Approval is recorded in the job queue; it does not publish. Scene images are not a rendered MP4, and narration audio and platform publishing are not connected yet.</p>
+      <p className="panel-note">This is an owner review surface. Daily science videos can only be approved after editorial QA passes and all four scene assets are present. Approval is recorded in the job queue; it does not publish. The local renderer can create a narrated WebM draft in this browser. It is not uploaded or published automatically.</p>
     </section>
   );
 }
