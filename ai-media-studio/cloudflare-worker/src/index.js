@@ -173,7 +173,8 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
     const binary = atob(imageResult.image);
     const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
     const storagePath = env.OWNER_USER_ID + "/" + job.id + "/scene-" + String(index + 1).padStart(2, "0") + ".jpg";
-    await reserveDailyQuota(env, headers, "supabase_storage_bytes", bytes.byteLength, 50 * 1024 * 1024);
+    await reserveDailyQuota(env, headers, "supabase_storage_bytes_daily", bytes.byteLength, 50 * 1024 * 1024);
+    await reserveDailyQuota(env, headers, "supabase_storage_bytes_monthly", bytes.byteLength, 500 * 1024 * 1024, "month");
     await storePrivateMedia(env, headers, bucket, storagePath, bytes, "image/jpeg");
     const previewUrl = await signPrivateMedia(env, headers, bucket, storagePath);
     assets.push({ ...scene, storage_path: storagePath, preview_url: previewUrl, content_type: "image/jpeg" });
@@ -192,11 +193,11 @@ function nextUtcReset() {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
 }
-async function reserveDailyQuota(env, headers, service, units, dailyLimit) {
+async function reserveDailyQuota(env, headers, service, units, dailyLimit, period = "day") {
   if (!Number.isFinite(units) || units <= 0) throw new Error("Invalid quota reservation.");
   const response = await fetch(env.SUPABASE_URL + "/rest/v1/rpc/reserve_daily_service_quota", {
     method: "POST", headers,
-    body: JSON.stringify({ p_service: service, p_units: Math.ceil(units), p_daily_limit: dailyLimit })
+    body: JSON.stringify({ p_service: service, p_units: Math.ceil(units), p_daily_limit: dailyLimit, p_period: period })
   });
   if (!response.ok) throw new Error("Quota ledger unavailable for " + service + "; automation paused safely.");
   const result = await response.json();
