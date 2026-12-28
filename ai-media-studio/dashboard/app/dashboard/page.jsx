@@ -4,6 +4,7 @@ import { AGENTS, WORKFLOWS } from "../../lib/agents/registry";
 import { signOut } from "./actions";
 import JobQueue from "./job-queue";
 import StoryWorkbench from "./story-workbench";
+import ProductionWorkbench from "./production-workbench";
 
 export default async function DashboardPage() {
   const { configured, user } = await getVerifiedOwner();
@@ -33,6 +34,7 @@ export default async function DashboardPage() {
         <div className="section-heading" id="pipelines"><div><span className="eyebrow">PRODUCTION SYSTEM</span><h2>Workspaces</h2></div><span className="muted">{WORKFLOWS.length} workflows · {Object.keys(AGENTS).length} specialist agents</span></div>
         <div className="pipeline-grid">{WORKFLOWS.map((item, index) => <article className="pipeline-card" key={item.id}><div className="card-top"><span className="card-number">{String(index + 1).padStart(2, "0")}</span><span className="state-pill">Agent definitions</span></div><h3>{item.name}</h3><p>{item.description}</p><div className="agent-list">{item.agentIds.map((agentId) => <span key={agentId}>{AGENTS[agentId].name}</span>)}</div><a href="#operations" className="text-link">View system status <span>↗</span></a></article>)}</div>
         <StoryWorkbench />
+        <ProductionWorkbench />
         <JobQueue />
         <div className="lower-grid">
           <section className="panel" id="approvals"><div className="panel-heading"><div><span className="eyebrow">HUMAN CONTROL</span><h2>Approval centre</h2></div><span className="count">0 pending</span></div><div className="approval-list"><div className="approval-row"><div className="check-icon">✓</div><div className="approval-copy"><strong>Owner review required</strong><span>Videos and products must be approved by you before release.</span></div><span className="tiny-status">Required</span></div><div className="approval-row"><div className="check-icon">✓</div><div className="approval-copy"><strong>Version-specific approval</strong><span>Approval applies only to the exact reviewed version.</span></div><span className="tiny-status">Required</span></div><div className="approval-row"><div className="check-icon">✓</div><div className="approval-copy"><strong>Rights and evidence</strong><span>Uncleared assets and unsupported claims block release.</span></div><span className="tiny-status">Required</span></div></div><p className="panel-note">No content can be published or listed automatically.</p></section>
