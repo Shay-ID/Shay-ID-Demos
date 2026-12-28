@@ -17,8 +17,10 @@ function parseRssItems(xml, source, limit = 8) {
     const title = field("title");
     const link = field("link");
     const pubDate = field("pubDate");
-    const description = field("description").slice(0, 500);
-    if (title) items.push({ source, title, link, published: pubDate, context: description });
+    const description = field("description").slice(0, 1200);
+    const trafficMatch = item.match(/<(?:[a-z0-9_-]+:)?approx_traffic>([\\s\\S]*?)<\\/(?:[a-z0-9_-]+:)?approx_traffic>/i);
+    const approxTraffic = trafficMatch ? decodeXml(trafficMatch[1].trim()) : null;
+    if (title) items.push({ source, source_type: "google_trends_trending_now", title, link, published: pubDate, approx_traffic: approxTraffic, context: description });
   }
   return items;
 }
