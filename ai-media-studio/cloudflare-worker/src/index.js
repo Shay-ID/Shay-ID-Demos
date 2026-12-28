@@ -65,7 +65,10 @@ function corsHeaders(origin, env) {
   };
 }
 
-export default {\n  async scheduled(controller, env, ctx) { ctx.waitUntil(processQueuedJob(env)); },
+export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(processQueuedJob(env));
+  },
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     const allowed = allowedOrigins(env);
