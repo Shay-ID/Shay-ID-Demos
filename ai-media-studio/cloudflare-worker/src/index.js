@@ -77,7 +77,7 @@ async function collectScienceSignals(env, headers) {
 
 const DAILY_SCIENCE_PIPELINE = [
   { agent_id: "media_trend_intelligence", capability: "trend_research", objective: "Find one defensible, visually compelling science story opportunity for an English-speaking global audience across the US, UK, Canada and Germany. Separate measured search-interest signals from scientific discovery leads. Return a source-traceable brief, not a finished script." },
-  { agent_id: "media_studio", capability: "story_development", objective: "Turn the supplied research-stage output into one original 60-90 second faceless science video script and production plan. Preserve source IDs and URLs. Mark unsupported claims SOURCE NEEDED. Include narration, four or five scene descriptions, on-screen text, sound design, captions, and a clear hook. Do not claim media files were rendered." },
+  { agent_id: "media_studio", capability: "story_development", objective: "Turn the supplied research-stage output into one original 60-90 second faceless science video script and production plan. Preserve source IDs and URLs. Mark unsupported claims SOURCE NEEDED. Include narration, a story-appropriate set of 4-8 scene descriptions, on-screen text, sound design, captions, and a clear hook. Do not claim media files were rendered." },
   { agent_id: "media_quality", capability: "editorial_quality_review", objective: "Independently review the supplied research brief and script for scientific accuracy risks, source traceability, unsupported claims, originality, copyright, accessibility, platform suitability and production completeness. Do not invent sources. Start your response with exactly QA_DECISION: PASS or QA_DECISION: REVISE. PASS only if every critical check is supported; otherwise REVISE with exact corrections. This is an editorial review, not independent expert verification." },
   { agent_id: "media_studio", capability: "visual_asset_production", objective: "Create a visual asset pack for the approved science video. Extract four distinct scenes from the script. Produce four concise, original, cinematic image prompts suitable for vertical short-form video. Maintain one coherent visual art direction. Do not include typography, logos, watermarks, or text in images. Return strict JSON only: {\"scenes\":[{\"title\":\"...\",\"narration\":\"...\",\"image_prompt\":\"...\"}]} with exactly four scenes. This stage generates still images only, not a finished video or audio." }
 ];
@@ -155,12 +155,38 @@ function parseScenePack(raw) {
   const last = cleaned.lastIndexOf("}");
   if (first < 0 || last <= first) throw new Error("Visual asset agent did not return JSON.");
   const parsed = JSON.parse(cleaned.slice(first, last + 1));
-  if (!Array.isArray(parsed.scenes) || parsed.scenes.length !== 4) throw new Error("Visual asset pack must contain exactly four scenes.");
+  if (!Array.isArray(parsed.scenes) || parsed.scenes.length < 4 || parsed.scenes.length > 8) throw new Error("Visual asset pack must contain between four and eight scenes.");
   return parsed.scenes.map((scene, index) => {
     const prompt = String(scene.image_prompt || "").trim();
     if (prompt.length < 30 || prompt.length > 1800) throw new Error("Scene " + (index + 1) + " has an invalid image prompt.");
     return { title: String(scene.title || "Scene " + (index + 1)).slice(0, 100), narration: String(scene.narration || "").slice(0, 800), image_prompt: prompt };
   });
+}
+
+async function fetchCommonsFallback(scene, env, headers, index) {
+  await reserveDailyQuota(env, headers, "wikimedia_commons_image_searches", 1, 8);
+  const terms = (scene.title + " " + scene.image_prompt).replace(/[^a-z0-9 ]/gi, " ").split(/\\s+/).filter(word => word.length > 3).slice(0, 12).join(" ");
+  const api = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=8&gsrsearch=" + encodeURIComponent(terms) + "&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1200";
+  const response = await fetch(api, { headers: { Accept: "application/json", "User-Agent": "ExempliQ/1.0 (scene visual fallback)" }, signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error("Wikimedia Commons fallback search failed: " + response.status);
+  const data = await response.json();
+  const pages = Object.values(data?.query?.pages || {});
+  const allowed = pages.map(page => {
+    const info = page.imageinfo?.[0];
+    const meta = info?.extmetadata || {};
+    const license = String(meta.LicenseShortName?.value || "").trim();
+    const licenseUrl = String(meta.LicenseUrl?.value || "").trim();
+    const allowedLicense = /^(CC0|Public domain|CC BY(?:-[A-Z]+)?(?:\\s|$)|CC BY-SA(?:-[A-Z]+)?(?:\\s|$))/i.test(license);
+    if (!info?.thumburl || !allowedLicense) return null;
+    return { title: page.title, url: info.thumburl, source_page: info.descriptionurl, license, license_url: licenseUrl, artist: String(meta.Artist?.value || "Unknown").replace(/<[^>]*>/g, "").slice(0, 300), attribution: String(meta.Attribution?.value || "").replace(/<[^>]*>/g, "").slice(0, 500) };
+  }).filter(Boolean);
+  if (!allowed.length) throw new Error("No suitable openly licensed Commons image was found for scene " + (index + 1) + ".");
+  const chosen = allowed[0];
+  const image = await fetch(chosen.url, { headers: { Accept: "image/*" }, signal: AbortSignal.timeout(15000) });
+  if (!image.ok) throw new Error("Could not retrieve the Commons fallback image.");
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Commons fallback image has an invalid size.");
+  return { bytes, source: { provider: "Wikimedia Commons", title: chosen.title, source_page: chosen.source_page, license: chosen.license, license_url: chosen.license_url, artist: chosen.artist, attribution: chosen.attribution } };
 }
 
 async function generateVisualAssets(env, job, rawScenePack, headers) {
@@ -169,35 +195,45 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
   const assets = Array.isArray(job.result?.assets) ? [...job.result.assets] : [];
   for (let index = 0; index < scenePack.length; index++) {
     const scene = scenePack[index];
-    const existing = assets.find(asset => asset.storage_path === env.OWNER_USER_ID + "/" + job.id + "/scene-" + String(index + 1).padStart(2, "0") + ".jpg");
+    const storagePath = env.OWNER_USER_ID + "/" + job.id + "/scene-" + String(index + 1).padStart(2, "0") + ".jpg";
+    const existing = assets.find(asset => asset.storage_path === storagePath);
     if (existing) {
       existing.preview_url = await signPrivateMedia(env, headers, bucket, existing.storage_path);
       continue;
     }
-    const imageResult = await runMeteredImageAI(env, headers, "@cf/black-forest-labs/flux-1-schnell", {
-      prompt: scene.image_prompt + " Portrait-oriented framing for a vertical 9:16 science documentary short, no text, no typography, no watermark.",
-      steps: 4
-    });
-    if (!imageResult?.image) throw new Error("Image model returned no image for scene " + (index + 1) + ".");
-    const binary = atob(imageResult.image);
-    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-    const storagePath = env.OWNER_USER_ID + "/" + job.id + "/scene-" + String(index + 1).padStart(2, "0") + ".jpg";
+    let bytes, visualSource;
+    try {
+      const imageResult = await runMeteredImageAI(env, headers, "@cf/black-forest-labs/flux-1-schnell", {
+        prompt: scene.image_prompt + " Portrait-oriented framing for a vertical 9:16 science documentary short, no text, no typography, no watermark.",
+        steps: 4
+      });
+      if (!imageResult?.image) throw new Error("Image model returned no image.");
+      const binary = atob(imageResult.image);
+      bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+      visualSource = { provider: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell", type: "generated" };
+    } catch (error) {
+      if (error instanceof QuotaGuardUnavailableError) throw error;
+      console.warn("Primary image generation unavailable; trying Wikimedia Commons fallback for scene " + (index + 1) + ".");
+      const fallback = await fetchCommonsFallback(scene, env, headers, index);
+      bytes = fallback.bytes;
+      visualSource = { type: "licensed_source", ...fallback.source };
+    }
     await reserveDailyQuota(env, headers, "supabase_storage_bytes_daily", bytes.byteLength, 50 * 1024 * 1024);
     await reserveDailyQuota(env, headers, "supabase_storage_bytes_monthly", bytes.byteLength, 500 * 1024 * 1024, "month");
     await storePrivateMedia(env, headers, bucket, storagePath, bytes, "image/jpeg");
     const previewUrl = await signPrivateMedia(env, headers, bucket, storagePath);
-    assets.push({ ...scene, storage_path: storagePath, preview_url: previewUrl, content_type: "image/jpeg" });
+    assets.push({ ...scene, storage_path: storagePath, preview_url: previewUrl, content_type: "image/jpeg", visual_source: visualSource });
     const checkpoint = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
       method: "PATCH", headers,
       body: JSON.stringify({
-        result: { ...(job.result || {}), assets, pipeline: { id: "daily_science_video", stage_index: 3, qa_gate: "PASS", visual_assets_generated: false, assets_completed: assets.length } },
+        result: { ...(job.result || {}), assets, pipeline: { id: "daily_science_video", stage_index: 3, qa_gate: "PASS", visual_assets_generated: false, assets_completed: assets.length, scene_count: scenePack.length } },
         updated_at: new Date().toISOString()
       })
     });
     if (!checkpoint.ok) throw new Error("Could not checkpoint generated scene " + (index + 1) + ": " + checkpoint.status);
     job.result = { ...(job.result || {}), assets };
   }
-  return { assets, model: "@cf/black-forest-labs/flux-1-schnell", storage: "private_supabase_storage", signed_url_ttl_seconds: 604800 };
+  return { assets, model: "@cf/black-forest-labs/flux-1-schnell", storage: "private_supabase_storage", signed_url_ttl_seconds: 604800, scene_count: scenePack.length, generated_count: assets.filter(asset => asset.visual_source?.type === "generated").length, fallback_count: assets.filter(asset => asset.visual_source?.type === "licensed_source").length };
 }
 
 
@@ -307,7 +343,7 @@ async function processQueuedJob(env) {
     const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}), ...(pipeline ? { previous_stage_outputs: pipeline.outputs || [] } : {}) };
     if (pipelineStage?.capability === "story_development") baseInstructions.push("Create a script from the prior research-stage output. Retain its source IDs exactly and label every unsupported statement.");
     if (pipelineStage?.capability === "editorial_quality_review") baseInstructions.push("Review both previous research and script outputs. Start with exactly QA_DECISION: PASS or QA_DECISION: REVISE. Never treat source traceability as proof of scientific truth.");
-    if (pipelineStage?.capability === "visual_asset_production") baseInstructions.push("Generate exactly four JSON scene objects. This stage will generate four still images from your prompts and store them in private object storage. Never claim audio or video rendering.");
+    if (pipelineStage?.capability === "visual_asset_production") baseInstructions.push("Generate 4-8 JSON scene objects based on the distinct visual beats in the script. Match each image prompt to its exact narration beat, avoid repetitive filler, and maintain a consistent visual direction. The image pipeline tries Cloudflare generation first and may use a clearly labelled openly licensed Wikimedia Commons image if generation is unavailable. Never claim audio or video rendering.");
     const mainInput = { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload and retrieved source signals:\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 };
     // A visual stage can pause after any scene reaches its service quota. Reuse
     // the exact scene pack saved before image generation instead of paying for
@@ -372,7 +408,7 @@ async function processQueuedJob(env) {
       }
       const visualAssets = await generateVisualAssets(env, job, output, headers);
       const combinedOutput = "DAILY SCIENCE VIDEO PRODUCTION PACKAGE\n\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\n" + stage.output).join("\n\n---\n\n") + "\n\n---\nVISUAL ASSETS\n" + visualAssets.assets.map((asset, index) => (index + 1) + ". " + asset.title + "\n" + asset.preview_url).join("\n\n");
-      const saveAssets = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: combinedOutput, assets: visualAssets.assets, visual_asset_metadata: { model: visualAssets.model, storage: visualAssets.storage, signed_url_ttl_seconds: visualAssets.signed_url_ttl_seconds }, pipeline: { id: pipeline.id, stages_completed: 4, qa_gate: "PASS", visual_assets_generated: true }, agent_id: job.agent_id, model: env.AI_MODEL }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
+      const saveAssets = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: combinedOutput, assets: visualAssets.assets, visual_asset_metadata: { model: visualAssets.model, storage: visualAssets.storage, signed_url_ttl_seconds: visualAssets.signed_url_ttl_seconds }, pipeline: { id: pipeline.id, stages_completed: 4, qa_gate: "PASS", visual_assets_generated: true, scene_count: visualAssets.scene_count }, visual_asset_metadata: { model: visualAssets.model, storage: visualAssets.storage, signed_url_ttl_seconds: visualAssets.signed_url_ttl_seconds, scene_count: visualAssets.scene_count, generated_count: visualAssets.generated_count, fallback_count: visualAssets.fallback_count }, agent_id: job.agent_id, model: env.AI_MODEL }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
       if (!saveAssets.ok) throw new Error("Could not save visual asset package: " + saveAssets.status);
       return;
     }
