@@ -114,7 +114,10 @@ export default function JobQueue() {
           ? <p className="empty-queue">No jobs yet. Scheduled workflows will appear here when created.</p>
           : jobs.slice(0, 5).map((job) => (
             <div className="queue-item" key={job.id}>
-              <div><strong>{job.capability.replaceAll("_", " ")}</strong><span>{job.objective}</span></div>
+              <div className="queue-item-copy"><strong>{job.capability.replaceAll("_", " ")}</strong><span>{job.objective}</span>
+                {job.status === "needs_review" && job.result?.output && <details className="job-result"><summary>View generated work</summary><pre>{job.result.output}</pre></details>}
+                {job.status === "failed" && job.error_message && <span className="job-error">{job.error_message}</span>}
+              </div>
               <em>{job.status}</em>
             </div>
           ))}
