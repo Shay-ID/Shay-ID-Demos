@@ -50,7 +50,7 @@ async function fetchFeed(url, source, parser) {
   }
 }
 
-async function collectScienceSignals() {
+async function collectScienceSignals(env, headers) {
   const feeds = [
     ["Google Trends US", "https://trends.google.com/trending/rss?geo=US", parseRssItems],
     ["Google Trends UK", "https://trends.google.com/trending/rss?geo=GB", parseRssItems],
@@ -60,7 +60,12 @@ async function collectScienceSignals() {
     ["arXiv quantum physics", "https://export.arxiv.org/api/query?search_query=cat:quant-ph&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries],
     ["arXiv neuroscience", "https://export.arxiv.org/api/query?search_query=cat:q-bio.NC&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries]
   ];
-  const results = await Promise.all(feeds.map(([source, url, parser]) => fetchFeed(url, source, parser)));
+  const results = await Promise.all(feeds.map(async ([source, url, parser]) => {
+    const service = source.startsWith("Google Trends") ? "google_trends_feed_requests" : "arxiv_feed_requests";
+    const limit = source.startsWith("Google Trends") ? 4 : 3;
+    await reserveDailyQuota(env, headers, service, 1, limit);
+    return fetchFeed(url, source, parser);
+  }));
   const collectedAt = new Date().toISOString();
   const items = results.flatMap(result => result.items).slice(0, 50).map((item, index) => ({ source_id: "S" + String(index + 1).padStart(3, "0"), ...item }));
   return {
@@ -161,9 +166,14 @@ function parseScenePack(raw) {
 async function generateVisualAssets(env, job, rawScenePack, headers) {
   const scenePack = parseScenePack(rawScenePack);
   const bucket = await ensureMediaBucket(env, headers);
-  const assets = [];
+  const assets = Array.isArray(job.result?.assets) ? [...job.result.assets] : [];
   for (let index = 0; index < scenePack.length; index++) {
     const scene = scenePack[index];
+    const existing = assets.find(asset => asset.storage_path === env.OWNER_USER_ID + "/" + job.id + "/scene-" + String(index + 1).padStart(2, "0") + ".jpg");
+    if (existing) {
+      existing.preview_url = await signPrivateMedia(env, headers, bucket, existing.storage_path);
+      continue;
+    }
     const imageResult = await runMeteredImageAI(env, headers, "@cf/black-forest-labs/flux-1-schnell", {
       prompt: scene.image_prompt + " Portrait-oriented framing for a vertical 9:16 science documentary short, no text, no typography, no watermark.",
       steps: 4
@@ -177,6 +187,15 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
     await storePrivateMedia(env, headers, bucket, storagePath, bytes, "image/jpeg");
     const previewUrl = await signPrivateMedia(env, headers, bucket, storagePath);
     assets.push({ ...scene, storage_path: storagePath, preview_url: previewUrl, content_type: "image/jpeg" });
+    const checkpoint = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
+      method: "PATCH", headers,
+      body: JSON.stringify({
+        result: { ...(job.result || {}), assets, pipeline: { id: "daily_science_video", stage_index: 3, qa_gate: "PASS", visual_assets_generated: false, assets_completed: assets.length } },
+        updated_at: new Date().toISOString()
+      })
+    });
+    if (!checkpoint.ok) throw new Error("Could not checkpoint generated scene " + (index + 1) + ": " + checkpoint.status);
+    job.result = { ...(job.result || {}), assets };
   }
   return { assets, model: "@cf/black-forest-labs/flux-1-schnell", storage: "private_supabase_storage", signed_url_ttl_seconds: 604800 };
 }
@@ -252,7 +271,7 @@ async function processQueuedJob(env) {
   let job = null;
   try {
     const dueNow = encodeURIComponent(new Date().toISOString());
-    const list = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?select=id,agent_id,capability,objective,payload,attempts&status=eq.queued&or=(scheduled_at.is.null,scheduled_at.lte.' + dueNow + ')&order=created_at.asc&limit=1', { headers });
+    const list = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?select=id,agent_id,capability,objective,payload,result,attempts&status=eq.queued&or=(scheduled_at.is.null,scheduled_at.lte.' + dueNow + ')&order=created_at.asc&limit=1', { headers });
     if (!list.ok) throw new Error('Could not read queue: ' + list.status);
     const rows = await list.json(); if (!rows.length) return; job = rows[0];
     const claim = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id + '&status=eq.queued', { method: 'PATCH', headers, body: JSON.stringify({ status: 'running', started_at: new Date().toISOString(), attempts: (job.attempts || 0) + 1, updated_at: new Date().toISOString() }) });
@@ -284,7 +303,7 @@ async function processQueuedJob(env) {
         'Do not invent a source list to make a story look researched. Prefer fewer defensible ideas over sensational unsupported claims.'
       );
     }
-    const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals() : null;
+    const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals(env, headers) : null;
     const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}), ...(pipeline ? { previous_stage_outputs: pipeline.outputs || [] } : {}) };
     if (pipelineStage?.capability === "story_development") baseInstructions.push("Create a script from the prior research-stage output. Retain its source IDs exactly and label every unsupported statement.");
     if (pipelineStage?.capability === "editorial_quality_review") baseInstructions.push("Review both previous research and script outputs. Start with exactly QA_DECISION: PASS or QA_DECISION: REVISE. Never treat source traceability as proof of scientific truth.");
