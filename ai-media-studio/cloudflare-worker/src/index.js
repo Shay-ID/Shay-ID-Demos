@@ -127,7 +127,7 @@ export default {
           { role: "system", content: systemPrompt },
           { role: "user", content: `Agent: ${agentId}\n\nObjective:\n${objective}` },
         ],
-        max_completion_tokens: 1600,
+        max_completion_tokens: 3000,
         chat_template_kwargs: { enable_thinking: false },
         temperature: 0.6,
       });
