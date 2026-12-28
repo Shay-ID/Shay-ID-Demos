@@ -121,7 +121,7 @@ async function ensureMediaBucket(env, headers) {
   const create = await fetch(env.SUPABASE_URL + "/storage/v1/bucket", {
     method: "POST",
     headers,
-    body: JSON.stringify({ id: bucket, name: bucket, public: false, file_size_limit: 10485760, allowed_mime_types: ["image/jpeg", "application/json"] })
+    body: JSON.stringify({ id: bucket, name: bucket, public: false, file_size_limit: 10485760, allowed_mime_types: ["image/jpeg", "image/png", "image/webp", "image/gif", "application/json"] })
   });
   if (!create.ok && create.status !== 409) throw new Error("Could not create private media bucket: " + create.status);
   return bucket;
@@ -186,7 +186,7 @@ async function fetchCommonsFallback(scene, env, headers, index) {
   if (!image.ok) throw new Error("Could not retrieve the Commons fallback image.");
   const bytes = new Uint8Array(await image.arrayBuffer());
   if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) throw new Error("Commons fallback image has an invalid size.");
-  return { bytes, source: { provider: "Wikimedia Commons", title: chosen.title, source_page: chosen.source_page, license: chosen.license, license_url: chosen.license_url, artist: chosen.artist, attribution: chosen.attribution } };
+  return { bytes, contentType: image.headers.get("content-type")?.split(";")[0] || "image/jpeg", source: { provider: "Wikimedia Commons", title: chosen.title, source_page: chosen.source_page, license: chosen.license, license_url: chosen.license_url, artist: chosen.artist, attribution: chosen.attribution } };
 }
 
 async function generateVisualAssets(env, job, rawScenePack, headers) {
@@ -201,7 +201,7 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
       existing.preview_url = await signPrivateMedia(env, headers, bucket, existing.storage_path);
       continue;
     }
-    let bytes, visualSource;
+    let bytes, contentType = "image/jpeg", visualSource;
     try {
       const imageResult = await runMeteredImageAI(env, headers, "@cf/black-forest-labs/flux-1-schnell", {
         prompt: scene.image_prompt + " Portrait-oriented framing for a vertical 9:16 science documentary short, no text, no typography, no watermark.",
@@ -220,9 +220,9 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
     }
     await reserveDailyQuota(env, headers, "supabase_storage_bytes_daily", bytes.byteLength, 50 * 1024 * 1024);
     await reserveDailyQuota(env, headers, "supabase_storage_bytes_monthly", bytes.byteLength, 500 * 1024 * 1024, "month");
-    await storePrivateMedia(env, headers, bucket, storagePath, bytes, "image/jpeg");
+    await storePrivateMedia(env, headers, bucket, storagePath, bytes, contentType);
     const previewUrl = await signPrivateMedia(env, headers, bucket, storagePath);
-    assets.push({ ...scene, storage_path: storagePath, preview_url: previewUrl, content_type: "image/jpeg", visual_source: visualSource });
+    assets.push({ ...scene, storage_path: storagePath, preview_url: previewUrl, content_type: contentType, visual_source: visualSource });
     const checkpoint = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
       method: "PATCH", headers,
       body: JSON.stringify({
