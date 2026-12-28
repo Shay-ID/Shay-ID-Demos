@@ -327,6 +327,7 @@ async function processQueuedJob(env) {
         const audited = extractModelText(audit);
         if (audited) output = audited;
       } catch (auditError) {
+        if (auditError instanceof QuotaLimitError || auditError instanceof QuotaGuardUnavailableError) throw auditError;
         evidenceAudit = { reference_check: 'AUDIT_UNAVAILABLE', audit_error: auditError?.name || 'audit_failed' };
       }
       const citedIds = [...new Set([...output.matchAll(/\[\[(S\d{3})\]\]/g)].map(match => match[1]))];
