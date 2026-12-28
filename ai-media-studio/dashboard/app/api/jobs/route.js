@@ -4,7 +4,11 @@ import { createClient } from "../../../lib/supabase/server";
 
 const allowedAgents = new Set([
   "media_trend_intelligence",
+  "media_studio",
+  "media_quality",
   "product_opportunity_intelligence",
+  "digital_product_studio",
+  "product_quality",
   "product_promo_creative"
 ]);
 
@@ -49,8 +53,8 @@ export async function POST(request) {
   const agentId = String(body.agent_id ?? "");
   const capability = String(body.capability ?? "");
   const objective = String(body.objective ?? "").trim();
-  if (!allowedAgents.has(agentId) || !/^[a-z][a-z0-9_]{2,63}$/.test(capability) || objective.length < 12 || objective.length > 2000) {
-    return NextResponse.json({ error: "Choose a valid workflow and provide an objective between 12 and 2,000 characters." }, { status: 400 });
+  if (!allowedAgents.has(agentId) || !/^[a-z][a-z0-9_]{2,63}$/.test(capability) || objective.length < 12 || objective.length > 35000) {
+    return NextResponse.json({ error: "Choose a valid workflow and provide an objective between 12 and 35,000 characters." }, { status: 400 });
   }
 
   const taskId = randomUUID();
@@ -68,5 +72,5 @@ export async function POST(request) {
   }).select("id, task_id, agent_id, capability, objective, status, created_at").single();
 
   if (error) return NextResponse.json({ error: "The job could not be queued. Confirm the Supabase schema has been applied." }, { status: 500 });
-  return NextResponse.json({ job: data, message: "Added to the queue. A hosted runner is not connected yet." }, { status: 201 });
+  return NextResponse.json({ job: data, message: "Job recorded in the owner queue. Execution is not automatic until a hosted runner is connected." }, { status: 201 });
 }
