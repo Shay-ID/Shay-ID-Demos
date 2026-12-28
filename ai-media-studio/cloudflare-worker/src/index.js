@@ -94,7 +94,7 @@ async function enqueueDailySciencePipeline(env) {
     body: JSON.stringify({
       owner_id: env.OWNER_USER_ID,
       task_id: crypto.randomUUID(),
-      idempotency_key: crypto.randomUUID(),
+      idempotency_key: "daily-science-video-" + now.toISOString().slice(0, 10),
       agent_id: first.agent_id,
       capability: first.capability,
       objective: first.objective,
