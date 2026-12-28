@@ -70,6 +70,43 @@ async function collectScienceSignals() {
   };
 }
 
+const DAILY_SCIENCE_PIPELINE = [
+  { agent_id: "media_trend_intelligence", capability: "trend_research", objective: "Find one defensible, visually compelling science story opportunity for an English-speaking global audience across the US, UK, Canada and Germany. Separate measured search-interest signals from scientific discovery leads. Return a source-traceable brief, not a finished script." },
+  { agent_id: "media_studio", capability: "story_development", objective: "Turn the supplied approved research-stage output into one original 60-90 second faceless science video script and production plan. Preserve source IDs and URLs. Mark unsupported claims SOURCE NEEDED. Include narration, scene-by-scene visual direction, on-screen text, sound design, captions, and a clear hook. Do not claim media files were rendered." },
+  { agent_id: "media_quality", capability: "editorial_quality_review", objective: "Independently review the supplied research brief and script for scientific accuracy risks, source traceability, unsupported claims, originality, copyright, accessibility, platform suitability and production completeness. Do not invent sources. Return PASS only if every critical check is supported; otherwise return REVISE with exact corrections. This is an editorial review, not independent expert verification." }
+];
+
+async function enqueueDailySciencePipeline(env) {
+  if (!env.SUPABASE_SERVICE_ROLE_KEY || !env.OWNER_USER_ID) return;
+  const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY, "Content-Type": "application/json", Prefer: "return=representation" };
+  const now = new Date();
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  const url = env.SUPABASE_URL + "/rest/v1/jobs?select=id,payload&owner_id=eq." + encodeURIComponent(env.OWNER_USER_ID) + "&created_at=gte." + encodeURIComponent(dayStart) + "&limit=100";
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new Error("Could not check daily pipeline: " + response.status);
+  const jobs = await response.json();
+  const alreadyStarted = jobs.some(job => job.payload?.pipeline?.id === "daily_science_video");
+  if (alreadyStarted) return;
+  const first = DAILY_SCIENCE_PIPELINE[0];
+  const inserted = await fetch(env.SUPABASE_URL + "/rest/v1/jobs", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      owner_id: env.OWNER_USER_ID,
+      task_id: crypto.randomUUID(),
+      idempotency_key: crypto.randomUUID(),
+      agent_id: first.agent_id,
+      capability: first.capability,
+      objective: first.objective,
+      payload: { pipeline: { id: "daily_science_video", stage_index: 0, outputs: [] }, schedule: "daily_utc" },
+      status: "queued",
+      max_attempts: 2,
+      max_cost: 0
+    })
+  });
+  if (!inserted.ok) throw new Error("Could not enqueue daily science pipeline: " + inserted.status);
+}
+
 async function processQueuedJob(env) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) { console.error('Runner paused: missing SUPABASE_SERVICE_ROLE_KEY.'); return; }
   const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' };
@@ -89,6 +126,12 @@ async function processQueuedJob(env) {
       'Flag factual claims needing verification, copyright and rights risks, privacy concerns, and accessibility risks.',
       'Return work for human review only. Keep output concise and below 20,000 characters.'
     ];
+    const pipeline = job.payload?.pipeline?.id === "daily_science_video" ? job.payload.pipeline : null;
+    const pipelineStage = pipeline && DAILY_SCIENCE_PIPELINE[pipeline.stage_index];
+    if (pipeline && !pipelineStage) throw new Error("Pipeline stage is invalid.");
+    if (pipelineStage) {
+      baseInstructions.push("You are executing stage " + (pipeline.stage_index + 1) + " of 3 in the daily science-video workflow. Previous stage outputs are provided in the payload and must be treated as working material, not automatically as verified facts. Complete only this stage's role. Never skip quality gates or claim video rendering.");
+    }
     if (job.capability === 'trend_research') {
       baseInstructions.push(
         'For science trend-opportunity research, cover all three editorial pillars: space and astronomy; the human brain, body and consciousness; and physics, quantum science and counterintuitive experiments. Do not drift into war or general history unless the science is central.',
@@ -102,7 +145,9 @@ async function processQueuedJob(env) {
       );
     }
     const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals() : null;
-    const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}) };
+    const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}), ...(pipeline ? { previous_stage_outputs: pipeline.outputs || [] } : {}) };
+    if (pipelineStage?.capability === "story_development") baseInstructions.push("Create a script from the prior research-stage output. Retain its source IDs exactly and label every unsupported statement.");
+    if (pipelineStage?.capability === "editorial_quality_review") baseInstructions.push("Review both previous research and script outputs. Return a clear PASS or REVISE decision with issue-level evidence. Never treat source traceability as proof of scientific truth.");
     const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload and retrieved source signals:\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 });
     let output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
     let evidenceAudit = null;
@@ -139,7 +184,20 @@ async function processQueuedJob(env) {
         '\n- Matching source URLs included: ' + (citedUrls.join(', ') || 'None') +
         '\n- This checks citation traceability only. It does not independently establish scientific truth, peer review, or publication readiness. Human editorial fact-check remains required.';
     }
-    const save = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'needs_review', result: { output, agent_id: job.agent_id, model: env.AI_MODEL, usage: result?.usage || null, trend_signal_metadata: trendSignals ? { collected_at: trendSignals.collected_at, feeds: trendSignals.feeds, item_count: trendSignals.items.length, evidence_audit: evidenceAudit } : null }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
+    if (pipelineStage && pipeline.stage_index < DAILY_SCIENCE_PIPELINE.length - 1) {
+      const nextIndex = pipeline.stage_index + 1;
+      const nextStage = DAILY_SCIENCE_PIPELINE[nextIndex];
+      const nextPipeline = { id: pipeline.id, stage_index: nextIndex, outputs: [...(pipeline.outputs || []), { stage: pipeline.stage_index, agent_id: job.agent_id, capability: job.capability, output, completed_at: new Date().toISOString() }] };
+      const advance = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ status: "queued", agent_id: nextStage.agent_id, capability: nextStage.capability, objective: nextStage.objective, payload: { ...(job.payload || {}), pipeline: nextPipeline }, result: null, error_message: null, started_at: null, finished_at: null, updated_at: new Date().toISOString() })
+      });
+      if (!advance.ok) throw new Error("Could not advance pipeline: " + advance.status);
+      return;
+    }
+    const finalOutput = pipelineStage ? "DAILY SCIENCE VIDEO PIPELINE\n\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\n" + stage.output).join("\n\n---\n\n") + "\n\n---\nFINAL QUALITY REVIEW · " + job.agent_id + "\n" + output : output;
+    const save = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'needs_review', result: { output: finalOutput, agent_id: job.agent_id, model: env.AI_MODEL, usage: result?.usage || null, trend_signal_metadata: trendSignals ? { collected_at: trendSignals.collected_at, feeds: trendSignals.feeds, item_count: trendSignals.items.length, evidence_audit: evidenceAudit } : null, pipeline: pipeline ? { id: pipeline.id, stages_completed: DAILY_SCIENCE_PIPELINE.length } : null }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
     if (!save.ok) throw new Error('Could not save job result: ' + save.status);
   } catch (error) {
     console.error('Background job failed:', error?.message || String(error));
@@ -195,7 +253,7 @@ function corsHeaders(origin, env) {
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(processQueuedJob(env));
+    ctx.waitUntil((async () => { try { await enqueueDailySciencePipeline(env); } catch (error) { console.error('Daily pipeline scheduling failed:', error?.message || String(error)); } await processQueuedJob(env); })());
   },
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
