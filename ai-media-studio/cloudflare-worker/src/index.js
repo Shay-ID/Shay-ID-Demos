@@ -131,7 +131,7 @@ async function processQueuedJob(env) {
         invalid_source_ids: invalidIds,
         source_urls_present: citedUrls,
         source_registry_count: trendSignals.items.length,
-        reference_check: invalidIds.length ? 'BLOCKED_INVALID_SOURCE_IDS' : citedIds.length ? 'SOURCE_IDS_MATCH_REGISTRY_NOT_FACT_VERIFIED' : 'BLOCKED_NO_SOURCE_IDS'
+        reference_check: invalidIds.length ? 'BLOCKED_INVALID_SOURCE_IDS' : !citedIds.length ? 'BLOCKED_NO_SOURCE_IDS' : citedUrls.length < citedIds.length ? 'BLOCKED_MISSING_SOURCE_URLS' : 'SOURCE_IDS_AND_URLS_MATCH_REGISTRY_NOT_FACT_VERIFIED'
       };
       output += '\n\n---\n### Automated evidence gate\n- Reference check: ' + evidenceAudit.reference_check +
         '\n- Source IDs cited: ' + (citedIds.join(', ') || 'None') +
