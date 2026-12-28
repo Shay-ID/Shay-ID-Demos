@@ -164,8 +164,7 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
   const assets = [];
   for (let index = 0; index < scenePack.length; index++) {
     const scene = scenePack[index];
-    await reserveDailyQuota(env, headers, "cloudflare_workers_ai_neurons", 44, 2000);
-    const imageResult = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
+    const imageResult = await runMeteredImageAI(env, headers, "@cf/black-forest-labs/flux-1-schnell", {
       prompt: scene.image_prompt + " Portrait-oriented framing for a vertical 9:16 science documentary short, no text, no typography, no watermark.",
       steps: 4
     });
@@ -216,10 +215,27 @@ function estimateGlmNeuronReservation(input, maxCompletionTokens) {
   const inputTokens = Math.ceil(JSON.stringify(input).length / 3);
   return Math.max(1, Math.ceil((inputTokens * 5500 / 1000000 + maxCompletionTokens * 36400 / 1000000) * 1.2));
 }
+function isProviderQuotaError(error) {
+  return /429|3040|quota|rate.?limit|neurons|usage limit|capacity exceeded/i.test(String(error?.message || error || ""));
+}
 async function runMeteredTextAI(env, headers, input, options) {
   if (env.AI_MODEL !== "@cf/zai-org/glm-4.7-flash") throw new Error("Unpriced AI model configured. Text automation is paused until its free-tier allowance is verified.");
   await reserveDailyQuota(env, headers, "cloudflare_workers_ai_neurons", estimateGlmNeuronReservation(input, options.max_completion_tokens || 3000), 2000);
-  return env.AI.run(env.AI_MODEL, options);
+  try {
+    return await env.AI.run(env.AI_MODEL, options);
+  } catch (error) {
+    if (isProviderQuotaError(error)) throw new QuotaLimitError("Cloudflare Workers AI provider quota", nextUtcReset(), 2000);
+    throw error;
+  }
+}
+async function runMeteredImageAI(env, headers, model, options) {
+  await reserveDailyQuota(env, headers, "cloudflare_workers_ai_neurons", 44, 2000);
+  try {
+    return await env.AI.run(model, options);
+  } catch (error) {
+    if (isProviderQuotaError(error)) throw new QuotaLimitError("Cloudflare Workers AI provider quota", nextUtcReset(), 2000);
+    throw error;
+  }
 }
 async function pauseJobForQuota(env, headers, job, error) {
   const resetAt = error.resetAt || nextUtcReset();
