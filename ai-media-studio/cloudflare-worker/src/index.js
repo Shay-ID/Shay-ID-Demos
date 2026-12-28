@@ -164,6 +164,7 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
   const assets = [];
   for (let index = 0; index < scenePack.length; index++) {
     const scene = scenePack[index];
+    await reserveDailyQuota(env, headers, "cloudflare_workers_ai_neurons", 44, 8000);
     const imageResult = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
       prompt: scene.image_prompt + " Portrait-oriented framing for a vertical 9:16 science documentary short, no text, no typography, no watermark.",
       steps: 4
@@ -179,12 +180,54 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
   return { assets, model: "@cf/black-forest-labs/flux-1-schnell", storage: "private_supabase_storage", signed_url_ttl_seconds: 604800 };
 }
 
+
+class QuotaLimitError extends Error {
+  constructor(service, resetAt, limit) {
+    super(service + " daily allowance reached (" + limit + "). Paused until " + resetAt + ".");
+    this.name = "QuotaLimitError"; this.service = service; this.resetAt = resetAt; this.limit = limit;
+  }
+}
+function nextUtcReset() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
+}
+async function reserveDailyQuota(env, headers, service, units, dailyLimit) {
+  if (!Number.isFinite(units) || units <= 0) throw new Error("Invalid quota reservation.");
+  const response = await fetch(env.SUPABASE_URL + "/rest/v1/rpc/reserve_daily_service_quota", {
+    method: "POST", headers,
+    body: JSON.stringify({ p_service: service, p_units: Math.ceil(units), p_daily_limit: dailyLimit })
+  });
+  if (!response.ok) throw new Error("Quota ledger unavailable for " + service + "; automation paused safely.");
+  const result = await response.json();
+  const row = Array.isArray(result) ? result[0] : result;
+  if (!row || row.allowed !== true) throw new QuotaLimitError(service, row?.resets_at || nextUtcReset(), dailyLimit);
+  return row;
+}
+function estimateGlmNeuronReservation(input, maxCompletionTokens) {
+  const inputTokens = Math.ceil(JSON.stringify(input).length / 3);
+  return Math.max(1, Math.ceil((inputTokens * 5500 / 1000000 + maxCompletionTokens * 36400 / 1000000) * 1.2));
+}
+async function runMeteredTextAI(env, headers, input, options) {
+  if (env.AI_MODEL !== "@cf/zai-org/glm-4.7-flash") throw new Error("Unpriced AI model configured. Text automation is paused until its free-tier allowance is verified.");
+  await reserveDailyQuota(env, headers, "cloudflare_workers_ai_neurons", estimateGlmNeuronReservation(input, options.max_completion_tokens || 3000), 8000);
+  return env.AI.run(env.AI_MODEL, options);
+}
+async function pauseJobForQuota(env, headers, job, error) {
+  const resetAt = error.resetAt || nextUtcReset();
+  const response = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
+    method: "PATCH", headers,
+    body: JSON.stringify({ status: "queued", scheduled_at: resetAt, error_message: "Paused safely: " + error.message, updated_at: new Date().toISOString() })
+  });
+  if (!response.ok) throw new Error("Quota reached but the job could not be safely paused: " + response.status);
+}
+
 async function processQueuedJob(env) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) { console.error('Runner paused: missing SUPABASE_SERVICE_ROLE_KEY.'); return; }
   const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' };
   let job = null;
   try {
-    const list = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?select=id,agent_id,capability,objective,payload,attempts&status=eq.queued&order=created_at.asc&limit=1', { headers });
+    const dueNow = encodeURIComponent(new Date().toISOString());
+    const list = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?select=id,agent_id,capability,objective,payload,attempts&status=eq.queued&or=(scheduled_at.is.null,scheduled_at.lte.' + dueNow + ')&order=created_at.asc&limit=1', { headers });
     if (!list.ok) throw new Error('Could not read queue: ' + list.status);
     const rows = await list.json(); if (!rows.length) return; job = rows[0];
     const claim = await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id + '&status=eq.queued', { method: 'PATCH', headers, body: JSON.stringify({ status: 'running', started_at: new Date().toISOString(), attempts: (job.attempts || 0) + 1, updated_at: new Date().toISOString() }) });
@@ -221,7 +264,8 @@ async function processQueuedJob(env) {
     if (pipelineStage?.capability === "story_development") baseInstructions.push("Create a script from the prior research-stage output. Retain its source IDs exactly and label every unsupported statement.");
     if (pipelineStage?.capability === "editorial_quality_review") baseInstructions.push("Review both previous research and script outputs. Start with exactly QA_DECISION: PASS or QA_DECISION: REVISE. Never treat source traceability as proof of scientific truth.");
     if (pipelineStage?.capability === "visual_asset_production") baseInstructions.push("Generate exactly four JSON scene objects. This stage will generate four still images from your prompts and store them in private object storage. Never claim audio or video rendering.");
-    const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload and retrieved source signals:\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 });
+    const mainInput = { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload and retrieved source signals:\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 };
+    const result = await runMeteredTextAI(env, headers, mainInput, mainInput);
     let output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
     let evidenceAudit = null;
     if (job.capability === 'trend_research') {
@@ -287,7 +331,12 @@ async function processQueuedJob(env) {
     if (!save.ok) throw new Error('Could not save job result: ' + save.status);
   } catch (error) {
     console.error('Background job failed:', error?.message || String(error));
-    if (job?.id) { try { await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'failed', error_message: 'Background agent failed. Check Worker logs before retrying.', finished_at: new Date().toISOString(), updated_at: new Date().toISOString() }) }); } catch (ignored) {} }
+    if (job?.id) {
+      try {
+        if (error instanceof QuotaLimitError) await pauseJobForQuota(env, headers, job, error);
+        else await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'failed', error_message: 'Background agent failed. Check Worker logs before retrying.', finished_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
+      } catch (ignored) {}
+    }
   }
 }
 const json = (body, status = 200, headers = {}) =>
