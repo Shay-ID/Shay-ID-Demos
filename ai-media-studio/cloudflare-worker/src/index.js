@@ -72,8 +72,9 @@ async function collectScienceSignals() {
 
 const DAILY_SCIENCE_PIPELINE = [
   { agent_id: "media_trend_intelligence", capability: "trend_research", objective: "Find one defensible, visually compelling science story opportunity for an English-speaking global audience across the US, UK, Canada and Germany. Separate measured search-interest signals from scientific discovery leads. Return a source-traceable brief, not a finished script." },
-  { agent_id: "media_studio", capability: "story_development", objective: "Turn the supplied approved research-stage output into one original 60-90 second faceless science video script and production plan. Preserve source IDs and URLs. Mark unsupported claims SOURCE NEEDED. Include narration, scene-by-scene visual direction, on-screen text, sound design, captions, and a clear hook. Do not claim media files were rendered." },
-  { agent_id: "media_quality", capability: "editorial_quality_review", objective: "Independently review the supplied research brief and script for scientific accuracy risks, source traceability, unsupported claims, originality, copyright, accessibility, platform suitability and production completeness. Do not invent sources. Return PASS only if every critical check is supported; otherwise return REVISE with exact corrections. This is an editorial review, not independent expert verification." }
+  { agent_id: "media_studio", capability: "story_development", objective: "Turn the supplied research-stage output into one original 60-90 second faceless science video script and production plan. Preserve source IDs and URLs. Mark unsupported claims SOURCE NEEDED. Include narration, four or five scene descriptions, on-screen text, sound design, captions, and a clear hook. Do not claim media files were rendered." },
+  { agent_id: "media_quality", capability: "editorial_quality_review", objective: "Independently review the supplied research brief and script for scientific accuracy risks, source traceability, unsupported claims, originality, copyright, accessibility, platform suitability and production completeness. Do not invent sources. Start your response with exactly QA_DECISION: PASS or QA_DECISION: REVISE. PASS only if every critical check is supported; otherwise REVISE with exact corrections. This is an editorial review, not independent expert verification." },
+  { agent_id: "media_studio", capability: "visual_asset_production", objective: "Create a visual asset pack for the approved science video. Extract four distinct scenes from the script. Produce four concise, original, cinematic image prompts suitable for vertical short-form video. Maintain one coherent visual art direction. Do not include typography, logos, watermarks, or text in images. Return strict JSON only: {\"scenes\":[{\"title\":\"...\",\"narration\":\"...\",\"image_prompt\":\"...\"}]} with exactly four scenes. This stage generates still images only, not a finished video or audio." }
 ];
 
 async function enqueueDailySciencePipeline(env) {
@@ -107,6 +108,88 @@ async function enqueueDailySciencePipeline(env) {
   if (!inserted.ok) throw new Error("Could not enqueue daily science pipeline: " + inserted.status);
 }
 
+async function ensureMediaBucket(env, headers) {
+  const bucket = "exempliq-media";
+  const check = await fetch(env.SUPABASE_URL + "/storage/v1/bucket/" + bucket, { headers });
+  if (check.ok) return bucket;
+  if (check.status !== 404) throw new Error("Could not inspect private media bucket: " + check.status);
+  const create = await fetch(env.SUPABASE_URL + "/storage/v1/bucket", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ id: bucket, name: bucket, public: false, file_size_limit: 10485760, allowed_mime_types: ["image/jpeg", "application/json"] })
+  });
+  if (!create.ok && create.status !== 409) throw new Error("Could not create private media bucket: " + create.status);
+  return bucket;
+}
+
+async function storePrivateMedia(env, headers, bucket, path, bytes, contentType) {
+  const response = await fetch(env.SUPABASE_URL + "/storage/v1/object/" + bucket + "/" + path.split("/").map(encodeURIComponent).join("/"), {
+    method: "POST",
+    headers: { ...headers, "Content-Type": contentType, "x-upsert": "true" },
+    body: bytes
+  });
+  if (!response.ok) throw new Error("Could not store generated media: " + response.status);
+}
+
+async function signPrivateMedia(env, headers, bucket, path) {
+  const response = await fetch(env.SUPABASE_URL + "/storage/v1/object/sign/" + bucket + "/" + path.split("/").map(encodeURIComponent).join("/"), {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ expiresIn: 604800 })
+  });
+  if (!response.ok) throw new Error("Could not create a private media preview link: " + response.status);
+  const data = await response.json();
+  const signedPath = data.signedURL || data.signedUrl;
+  if (!signedPath) throw new Error("Storage did not return a signed preview link.");
+  return signedPath.startsWith("http") ? signedPath : env.SUPABASE_URL + "/storage/v1" + (signedPath.startsWith("/") ? signedPath : "/" + signedPath);
+}
+
+function parseScenePack(raw) {
+  const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  const first = cleaned.indexOf("{");
+  const last = cleaned.lastIndexOf("}");
+  if (first < 0 || last <= first) throw new Error("Visual asset agent did not return JSON.");
+  const parsed = JSON.parse(cleaned.slice(first, last + 1));
+  if (!Array.isArray(parsed.scenes) || parsed.scenes.length !== 4) throw new Error("Visual asset pack must contain exactly four scenes.");
+  return parsed.scenes.map((scene, index) => {
+    const prompt = String(scene.image_prompt || "").trim();
+    if (prompt.length < 30 || prompt.length > 1800) throw new Error("Scene " + (index + 1) + " has an invalid image prompt.");
+    return { title: String(scene.title || "Scene " + (index + 1)).slice(0, 100), narration: String(scene.narration || "").slice(0, 800), image_prompt: prompt };
+  });
+}
+
+async function generateVisualAssets(env, job, pipeline, headers) {
+  const previous = pipeline.outputs || [];
+  const brief = previous.map(stage => "STAGE " + (stage.stage + 1) + " " + stage.capability + "\\n" + stage.output).join("\\n\\n");
+  const response = await env.AI.run(env.AI_MODEL, {
+    messages: [
+      { role: "system", content: "You are a visual director for science shorts. Return strict JSON only with exactly four distinct scene objects: title, narration, image_prompt. Image prompts must be visually specific, cinematic, scientifically responsible, vertical-composition aware, text-free and consistent in art direction. No watermarks or logos." },
+      { role: "user", content: "Create four scene image prompts from this research, script and QA package. Keep the scene narration faithful to the approved script.\\n\\n" + brief }
+    ],
+    max_completion_tokens: 1800,
+    chat_template_kwargs: { enable_thinking: false },
+    temperature: 0.35
+  });
+  const scenePack = parseScenePack(extractModelText(response));
+  const bucket = await ensureMediaBucket(env, headers);
+  const assets = [];
+  for (let index = 0; index < scenePack.length; index++) {
+    const scene = scenePack[index];
+    const imageResult = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
+      prompt: scene.image_prompt + " Portrait-oriented framing for a vertical 9:16 science documentary short, no text, no typography, no watermark.",
+      steps: 4
+    });
+    if (!imageResult?.image) throw new Error("Image model returned no image for scene " + (index + 1) + ".");
+    const binary = atob(imageResult.image);
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    const storagePath = env.OWNER_USER_ID + "/" + job.id + "/scene-" + String(index + 1).padStart(2, "0") + ".jpg";
+    await storePrivateMedia(env, headers, bucket, storagePath, bytes, "image/jpeg");
+    const previewUrl = await signPrivateMedia(env, headers, bucket, storagePath);
+    assets.push({ ...scene, storage_path: storagePath, preview_url: previewUrl, content_type: "image/jpeg" });
+  }
+  return { assets, model: "@cf/black-forest-labs/flux-1-schnell", storage: "private_supabase_storage", signed_url_ttl_seconds: 604800 };
+}
+
 async function processQueuedJob(env) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY) { console.error('Runner paused: missing SUPABASE_SERVICE_ROLE_KEY.'); return; }
   const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' };
@@ -130,7 +213,7 @@ async function processQueuedJob(env) {
     const pipelineStage = pipeline && DAILY_SCIENCE_PIPELINE[pipeline.stage_index];
     if (pipeline && !pipelineStage) throw new Error("Pipeline stage is invalid.");
     if (pipelineStage) {
-      baseInstructions.push("You are executing stage " + (pipeline.stage_index + 1) + " of 3 in the daily science-video workflow. Previous stage outputs are provided in the payload and must be treated as working material, not automatically as verified facts. Complete only this stage's role. Never skip quality gates or claim video rendering.");
+      baseInstructions.push("You are executing stage " + (pipeline.stage_index + 1) + " of 4 in the daily science-video workflow. Previous stage outputs are provided in the payload and must be treated as working material, not automatically as verified facts. Complete only this stage's role. Never skip quality gates or claim video rendering.");
     }
     if (job.capability === 'trend_research') {
       baseInstructions.push(
@@ -147,7 +230,8 @@ async function processQueuedJob(env) {
     const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals() : null;
     const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}), ...(pipeline ? { previous_stage_outputs: pipeline.outputs || [] } : {}) };
     if (pipelineStage?.capability === "story_development") baseInstructions.push("Create a script from the prior research-stage output. Retain its source IDs exactly and label every unsupported statement.");
-    if (pipelineStage?.capability === "editorial_quality_review") baseInstructions.push("Review both previous research and script outputs. Return a clear PASS or REVISE decision with issue-level evidence. Never treat source traceability as proof of scientific truth.");
+    if (pipelineStage?.capability === "editorial_quality_review") baseInstructions.push("Review both previous research and script outputs. Start with exactly QA_DECISION: PASS or QA_DECISION: REVISE. Never treat source traceability as proof of scientific truth.");
+    if (pipelineStage?.capability === "visual_asset_production") baseInstructions.push("Generate exactly four JSON scene objects. This stage will generate four still images from your prompts and store them in private object storage. Never claim audio or video rendering.");
     const result = await env.AI.run(env.AI_MODEL, { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload and retrieved source signals:\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 });
     let output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
     let evidenceAudit = null;
@@ -183,6 +267,19 @@ async function processQueuedJob(env) {
         '\n- Invalid source IDs: ' + (invalidIds.join(', ') || 'None') +
         '\n- Matching source URLs included: ' + (citedUrls.join(', ') || 'None') +
         '\n- This checks citation traceability only. It does not independently establish scientific truth, peer review, or publication readiness. Human editorial fact-check remains required.';
+    }
+    if (pipelineStage?.capability === "editorial_quality_review" && !/^QA_DECISION:\\s*PASS\\b/im.test(output)) {
+      const reviewOutput = "DAILY SCIENCE VIDEO PIPELINE\\n\\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\\n" + stage.output).join("\\n\\n---\\n\\n") + "\\n\\n---\\nEDITORIAL QA · " + job.agent_id + "\\n" + output + "\\n\\nVisual production was held because QA did not explicitly pass.";
+      const held = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: reviewOutput, pipeline: { id: pipeline.id, stages_completed: 3, qa_gate: "REVISE_OR_UNCLEAR", visual_assets_generated: false } }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
+      if (!held.ok) throw new Error("Could not save QA hold: " + held.status);
+      return;
+    }
+    if (pipelineStage?.capability === "visual_asset_production") {
+      const visualAssets = await generateVisualAssets(env, job, pipeline, headers);
+      const combinedOutput = "DAILY SCIENCE VIDEO PRODUCTION PACKAGE\\n\\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\\n" + stage.output).join("\\n\\n---\\n\\n") + "\\n\\n---\\nVISUAL ASSETS\\n" + visualAssets.assets.map((asset, index) => (index + 1) + ". " + asset.title + "\\n" + asset.preview_url).join("\\n\\n");
+      const saveAssets = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: combinedOutput, assets: visualAssets.assets, visual_asset_metadata: { model: visualAssets.model, storage: visualAssets.storage, signed_url_ttl_seconds: visualAssets.signed_url_ttl_seconds }, pipeline: { id: pipeline.id, stages_completed: 4, qa_gate: "PASS", visual_assets_generated: true }, agent_id: job.agent_id, model: env.AI_MODEL }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
+      if (!saveAssets.ok) throw new Error("Could not save visual asset package: " + saveAssets.status);
+      return;
     }
     if (pipelineStage && pipeline.stage_index < DAILY_SCIENCE_PIPELINE.length - 1) {
       const nextIndex = pipeline.stage_index + 1;
