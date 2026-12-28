@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import LocalVideoRenderer from "./local-video-renderer";
 
 async function readResponse(response) {
   const result = await response.json().catch(() => ({}));
@@ -75,6 +76,7 @@ export default function JobQueue() {
                 <span>{job.objective}</span>
                 {Array.isArray(job.result?.assets) && job.result.assets.length > 0 && <div className="visual-asset-grid">{job.result.assets.map((asset, index) => <figure className="visual-asset" key={asset.storage_path || index}><img src={asset.preview_url} alt={asset.title || `Generated scene ${index + 1}`} loading="lazy" /><figcaption><strong>{asset.title || `Scene ${index + 1}`}</strong>{asset.narration && <span>{asset.narration}</span>}</figcaption></figure>)}</div>}
                 {job.result?.video_url && <video controls preload="metadata" style={{ width: "min(100%, 320px)", marginTop: 10, borderRadius: 8 }} src={job.result.video_url}>Video preview</video>}
+                {job.payload?.pipeline?.id === "daily_science_video" && job.result?.pipeline?.qa_gate === "PASS" && Array.isArray(job.result?.assets) && job.result.assets.length === 4 && <LocalVideoRenderer jobId={job.id} assets={job.result.assets} />}
                 {job.result?.output && <details className="job-result"><summary>View agent report</summary><pre>{job.result.output}</pre></details>}
                 {job.error_message && <span className="job-error">{job.error_message}</span>}
                 {job.status === "needs_review" && (() => {
