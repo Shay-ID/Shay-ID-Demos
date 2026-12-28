@@ -173,6 +173,7 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
     const binary = atob(imageResult.image);
     const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
     const storagePath = env.OWNER_USER_ID + "/" + job.id + "/scene-" + String(index + 1).padStart(2, "0") + ".jpg";
+    await reserveDailyQuota(env, headers, "supabase_storage_bytes", bytes.byteLength, 50 * 1024 * 1024);
     await storePrivateMedia(env, headers, bucket, storagePath, bytes, "image/jpeg");
     const previewUrl = await signPrivateMedia(env, headers, bucket, storagePath);
     assets.push({ ...scene, storage_path: storagePath, preview_url: previewUrl, content_type: "image/jpeg" });
@@ -270,7 +271,7 @@ async function processQueuedJob(env) {
     let evidenceAudit = null;
     if (job.capability === 'trend_research') {
       try {
-        const audit = await env.AI.run(env.AI_MODEL, {
+        const auditInput = {
           messages: [
             { role: 'system', content: 'You are a strict evidence auditor. The source registry supplied by the system is the only allowed source of current evidence. For each candidate, check that cited source IDs exist and that claims are supported by the supplied title and abstract/context. Separate Google Trends search-interest signals from arXiv scientific submissions. Never treat an arXiv abstract as proof, peer review, or audience demand. Remove invented details, unsupported sample sizes, causal claims, statistics, and practical applications. Rewrite conservatively. Do not add sources from memory. Every paper citation must use the exact source ID in the form [[S001]] and exact supplied URL. End with an EVIDENCE AUDIT table listing each candidate, source IDs, unsupported claims removed or flagged, and SOURCE-TRACEABLE or NOT SOURCE-TRACEABLE. A traceable citation is not proof the claim is true.' },
             { role: 'user', content: 'SOURCE REGISTRY:\n' + JSON.stringify(trendSignals.items) + '\n\nDRAFT REPORT:\n' + output }
@@ -278,7 +279,8 @@ async function processQueuedJob(env) {
           max_completion_tokens: 3000,
           chat_template_kwargs: { enable_thinking: false },
           temperature: 0.1
-        });
+        };
+        const audit = await runMeteredTextAI(env, headers, auditInput, auditInput);
         const audited = extractModelText(audit);
         if (audited) output = audited;
       } catch (auditError) {
