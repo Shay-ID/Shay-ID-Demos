@@ -107,17 +107,21 @@ async function processQueuedJob(env) {
     let output = extractModelText(result); if (!output) throw new Error('AI returned no usable text.');
     let evidenceAudit = null;
     if (job.capability === 'trend_research') {
-      const audit = await env.AI.run(env.AI_MODEL, {
-        messages: [
-          { role: 'system', content: 'You are a strict evidence auditor. The source registry supplied by the system is the only allowed source of current evidence. For each candidate, check that cited source IDs exist and that claims are supported by the supplied title and abstract/context. Separate Google Trends search-interest signals from arXiv scientific submissions. Never treat an arXiv abstract as proof, peer review, or audience demand. Remove invented details, unsupported sample sizes, causal claims, statistics, and practical applications. Rewrite conservatively. Do not add sources from memory. Every paper citation must use the exact source ID in the form [[S001]] and exact supplied URL. End with an EVIDENCE AUDIT table listing each candidate, source IDs, unsupported claims removed or flagged, and SOURCE-TRACEABLE or NOT SOURCE-TRACEABLE. A traceable citation is not proof the claim is true.' },
-          { role: 'user', content: 'SOURCE REGISTRY:\n' + JSON.stringify(trendSignals.items) + '\n\nDRAFT REPORT:\n' + output }
-        ],
-        max_completion_tokens: 3000,
-        chat_template_kwargs: { enable_thinking: false },
-        temperature: 0.1
-      });
-      const audited = extractModelText(audit);
-      if (audited) output = audited;
+      try {
+        const audit = await env.AI.run(env.AI_MODEL, {
+          messages: [
+            { role: 'system', content: 'You are a strict evidence auditor. The source registry supplied by the system is the only allowed source of current evidence. For each candidate, check that cited source IDs exist and that claims are supported by the supplied title and abstract/context. Separate Google Trends search-interest signals from arXiv scientific submissions. Never treat an arXiv abstract as proof, peer review, or audience demand. Remove invented details, unsupported sample sizes, causal claims, statistics, and practical applications. Rewrite conservatively. Do not add sources from memory. Every paper citation must use the exact source ID in the form [[S001]] and exact supplied URL. End with an EVIDENCE AUDIT table listing each candidate, source IDs, unsupported claims removed or flagged, and SOURCE-TRACEABLE or NOT SOURCE-TRACEABLE. A traceable citation is not proof the claim is true.' },
+            { role: 'user', content: 'SOURCE REGISTRY:\n' + JSON.stringify(trendSignals.items) + '\n\nDRAFT REPORT:\n' + output }
+          ],
+          max_completion_tokens: 3000,
+          chat_template_kwargs: { enable_thinking: false },
+          temperature: 0.1
+        });
+        const audited = extractModelText(audit);
+        if (audited) output = audited;
+      } catch (auditError) {
+        evidenceAudit = { reference_check: 'AUDIT_UNAVAILABLE', audit_error: auditError?.name || 'audit_failed' };
+      }
       const citedIds = [...new Set([...output.matchAll(/\[\[(S\d{3})\]\]/g)].map(match => match[1]))];
       const validIds = new Set(trendSignals.items.map(item => item.source_id));
       const invalidIds = citedIds.filter(id => !validIds.has(id));
@@ -163,7 +167,7 @@ function extractModelText(result) {
       const text = candidate
         .map((part) => typeof part === "string" ? part : part?.text)
         .filter((part) => typeof part === "string")
-        .join("\\n")
+        .join("\n")
         .trim();
       if (text) return text;
     }
