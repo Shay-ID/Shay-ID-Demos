@@ -24,7 +24,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from("jobs")
-    .select("id, task_id, agent_id, capability, objective, status, created_at")
+    .select("id, task_id, agent_id, capability, objective, status, result, error_message, created_at, finished_at")
     .eq("owner_id", ownerId)
     .order("created_at", { ascending: false })
     .limit(20);
