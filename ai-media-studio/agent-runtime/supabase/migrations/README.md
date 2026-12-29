@@ -37,7 +37,8 @@ These are application-level ceilings, not a live reading of total account usage.
 
 The public-repository workflow `.github/workflows/exempliq-cloud-video-render.yml` uses standard GitHub-hosted Ubuntu runners, open-source Kokoro ONNX speech synthesis and FFmpeg to create an MP4 away from the owner's laptop. Standard GitHub-hosted runners are free for public repositories; do not switch this workflow to a larger runner. The workflow is scheduled every 15 minutes and processes at most one waiting video per run.
 
-- Cloud rendering is capped at 1 video/day by the same quota ledger.\n- Each render run is limited to one video and 30 minutes of runner time.
+- Cloud rendering is capped at 1 video/day by the same quota ledger.
+- Each render run is limited to one video and 30 minutes of runner time.
 - Source image downloads are capped at 100 MiB/day (12 MiB reserved per scene, max 8 scenes).
 - Each final MP4 is capped at 50 MiB; storage writes still use the 50 MiB/day and 500 MiB/month ceilings.
 - Render jobs are private in Supabase Storage bucket `exempliq-renders`; signed preview links expire after seven days.
