@@ -30,7 +30,7 @@ jobs:
         env:
           SUPABASE_URL: "https://itryyuzuvhxyntuxediu.supabase.co"
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          OWNER_USER_ID: "678a6e15-a904-4df5-8988-16c06922e6d3"
+          OWNER_USER_ID: ${{ secrets.OWNER_USER_ID }}
         run: node check-queue.mjs
       - name: Install free system rendering tools
         if: steps.queue.outputs.pending == 'true'
@@ -47,7 +47,7 @@ jobs:
         env:
           SUPABASE_URL: "https://itryyuzuvhxyntuxediu.supabase.co"
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          OWNER_USER_ID: "678a6e15-a904-4df5-8988-16c06922e6d3"
+          OWNER_USER_ID: ${{ secrets.OWNER_USER_ID }}
         run: |
           set -euo pipefail
           node render-video.mjs
