@@ -94,6 +94,28 @@ export async function PATCH(request) {
     return NextResponse.json({ error: "Unsupported approval action." }, { status: 400 });
   }
 
+  const { data: pending, error: pendingError } = await supabase
+    .from("jobs")
+    .select("id, payload, result")
+    .eq("id", body.job_id)
+    .eq("owner_id", ownerId)
+    .eq("status", "needs_review")
+    .maybeSingle();
+
+  if (pendingError) return NextResponse.json({ error: "Approval could not be validated." }, { status: 500 });
+  if (!pending) return NextResponse.json({ error: "This item is no longer awaiting approval." }, { status: 409 });
+  if (pending.payload?.pipeline?.id === "daily_science_video") {
+    const result = pending.result ?? {};
+    const expectedScenes = result.pipeline?.scene_count ?? result.visual_asset_metadata?.scene_count ?? 0;
+    const allScenesReady = result.pipeline?.qa_gate === "PASS"
+      && result.pipeline?.visual_assets_generated === true
+      && expectedScenes >= 4 && expectedScenes <= 8
+      && Array.isArray(result.assets) && result.assets.length === expectedScenes;
+    if (!allScenesReady || result.video_render_status !== "ready" || !result.video_storage_path) {
+      return NextResponse.json({ error: "This video cannot be approved until editorial QA passes, every planned scene is ready, and the cloud-rendered MP4 is complete." }, { status: 409 });
+    }
+  }
+
   const { data, error } = await supabase
     .from("jobs")
     .update({ status: "approved", updated_at: new Date().toISOString() })
@@ -105,5 +127,5 @@ export async function PATCH(request) {
 
   if (error) return NextResponse.json({ error: "Approval could not be saved." }, { status: 500 });
   if (!data) return NextResponse.json({ error: "This item is no longer awaiting approval." }, { status: 409 });
-  return NextResponse.json({ job: data, message: "Owner approval recorded." });
+  return NextResponse.json({ job: data, message: "Owner approval recorded. Publishing is not connected." });
 }
