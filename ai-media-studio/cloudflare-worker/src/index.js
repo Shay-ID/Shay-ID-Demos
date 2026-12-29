@@ -86,13 +86,20 @@ async function enqueueDailySciencePipeline(env) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY || !env.OWNER_USER_ID) return;
   const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY, "Content-Type": "application/json", Prefer: "return=representation" };
   const now = new Date();
-  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
-  const url = env.SUPABASE_URL + "/rest/v1/jobs?select=id,payload&owner_id=eq." + encodeURIComponent(env.OWNER_USER_ID) + "&created_at=gte." + encodeURIComponent(dayStart) + "&limit=100";
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const lookbackStart = new Date(dayStart.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const dayStartIso = dayStart.toISOString();
+  // Keep one production run moving at a time, but do not let an item waiting
+  // for the owner's review or publishing block tomorrow's next draft.
+  const url = env.SUPABASE_URL + "/rest/v1/jobs?select=id,payload,status,created_at&owner_id=eq." + encodeURIComponent(env.OWNER_USER_ID) + "&created_at=gte." + encodeURIComponent(lookbackStart) + "&order=created_at.desc&limit=200";
   const response = await fetch(url, { headers });
-  if (!response.ok) throw new Error("Could not check daily pipeline: " + response.status);
+  if (!response.ok) throw new Error("Could not check recent science pipeline jobs: " + response.status);
   const jobs = await response.json();
-  const alreadyStarted = jobs.some(job => job.payload?.pipeline?.id === "daily_science_video");
-  if (alreadyStarted) return;
+  const scienceJobs = jobs.filter(job => job.payload?.pipeline?.id === "daily_science_video");
+  const pipelineInProgress = scienceJobs.some(job => job.status === "queued" || job.status === "running");
+  if (pipelineInProgress) return;
+  const alreadyStartedToday = scienceJobs.some(job => Date.parse(job.created_at) >= Date.parse(dayStartIso));
+  if (alreadyStartedToday) return;
   const first = DAILY_SCIENCE_PIPELINE[0];
   const inserted = await fetch(env.SUPABASE_URL + "/rest/v1/jobs", {
     method: "POST",
@@ -110,7 +117,9 @@ async function enqueueDailySciencePipeline(env) {
       max_cost: 0
     })
   });
-  if (!inserted.ok) throw new Error("Could not enqueue daily science pipeline: " + inserted.status);
+  // The database's unique(owner_id, idempotency_key) constraint is the
+  // final duplicate guard if two scheduled invocations race on the same day.
+  if (!inserted.ok && inserted.status !== 409) throw new Error("Could not enqueue daily science pipeline: " + inserted.status);
 }
 
 async function ensureMediaBucket(env, headers) {
