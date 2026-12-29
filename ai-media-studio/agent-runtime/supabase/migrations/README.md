@@ -29,7 +29,7 @@ The Worker fails closed if this ledger or its RPC is unavailable. It will pause 
 - Cloudflare Workers AI is the primary image source. If generation is unavailable or its app-level inference allowance is exhausted, the Worker can search Wikimedia Commons for a relevant image with a recognised CC0, Public Domain, CC BY or CC BY-SA licence. The selected image's source page, licence, licence URL and artist/attribution text are retained in the job and shown in the approval centre.
 - Commons images are sourced assets, not AI-generated images. If no suitable openly licensed result is found, the scene fails safely rather than silently using an unlicensed image.
 - Feed request reservations are made before each external request; exhausted source allowances prevent further calls.
-- Local Kokoro speech synthesis and browser video rendering do not call a metered inference or rendering API.
+- Kokoro speech synthesis and FFmpeg rendering run on the standard public GitHub-hosted runner; the browser renderer remains a manual fallback. No paid TTS or video-generation API is called.
 
 These are application-level ceilings, not a live reading of total account usage. Keep the Cloudflare Workers Free plan if you require Cloudflare's account-level hard stop instead of paid-plan overage, and review the Supabase organization plan/usage separately. The storage ceiling reserves headroom for other project assets; it does not meter downloads/egress.
 
