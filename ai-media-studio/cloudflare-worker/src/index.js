@@ -77,7 +77,7 @@ async function collectScienceSignals(env, headers) {
 
 const DAILY_SCIENCE_PIPELINE = [
   { agent_id: "media_trend_intelligence", capability: "trend_research", objective: "Find one defensible, visually compelling science story opportunity for an English-speaking global audience across the US, UK, Canada and Germany. Separate measured search-interest signals from scientific discovery leads. Return a source-traceable brief, not a finished script." },
-  { agent_id: "media_studio", capability: "story_development", objective: "Turn the supplied research-stage output into one original 60-90 second faceless science video script and production plan. Preserve source IDs and URLs. Mark unsupported claims SOURCE NEEDED. Include narration, a story-appropriate set of 4-8 scene descriptions, on-screen text, sound design, captions, and a clear hook. Do not claim media files were rendered." },
+  { agent_id: "media_studio", capability: "story_development", objective: "Turn the supplied research-stage output into one original 60-90 second faceless science video script and production plan. Preserve source IDs and URLs. Mark unsupported claims SOURCE NEEDED. Include narration, a story-appropriate set of 4-8 scene descriptions, on-screen text, sound design, captions, and a clear hook. Do not claim media files were rendered. End with a clearly delimited PUBLISHING_METADATA_JSON block containing valid JSON with: title (max 100 characters), description (2-4 factual sentences plus source references/URLs actually present in the supplied research, no invented URLs), tags (8-15 concise strings), hashtags (3-5), opening_hook (one sentence), pinned_comment (one useful question, no engagement bait), captions_srt (complete SRT matching the narration), thumbnail_concept (one sentence), category_id ("28" for Science & Technology), and privacy_status ("private"). Metadata must accurately reflect the script and avoid unsupported claims. Do not include markdown fences inside the JSON block." },
   { agent_id: "media_quality", capability: "editorial_quality_review", objective: "Independently review the supplied research brief and script for scientific accuracy risks, source traceability, unsupported claims, originality, copyright, accessibility, platform suitability and production completeness. Do not invent sources. Start your response with exactly QA_DECISION: PASS or QA_DECISION: REVISE. PASS only if every critical check is supported; otherwise REVISE with exact corrections. This is an editorial review, not independent expert verification." },
   { agent_id: "media_studio", capability: "visual_asset_production", objective: "Create a visual asset pack for the approved science video. Choose 4-8 distinct scenes based on story beats, narration length and meaningful visual changes. Do not pad with repetitive scenes. Produce one concise, original, cinematic image prompt per scene suitable for vertical short-form video. Maintain one coherent visual art direction. Do not include typography, logos, watermarks, or text in images. Return strict JSON only: {\"scenes\":[{\"title\":\"...\",\"narration\":\"...\",\"image_prompt\":\"...\"}]} with 4-8 scenes. This stage generates still images only, not a finished video or audio." }
 ];
@@ -147,6 +147,55 @@ async function signPrivateMedia(env, headers, bucket, path) {
   const signedPath = data.signedURL || data.signedUrl;
   if (!signedPath) throw new Error("Storage did not return a signed preview link.");
   return signedPath.startsWith("http") ? signedPath : env.SUPABASE_URL + "/storage/v1" + (signedPath.startsWith("/") ? signedPath : "/" + signedPath);
+}
+
+function parsePublishingMetadata(storyOutput) {
+  const marker = "PUBLISHING_METADATA_JSON";
+  const markerIndex = storyOutput.lastIndexOf(marker);
+  if (markerIndex < 0) return { status: "incomplete", reason: "Story agent did not provide a publishing metadata block." };
+  const tail = storyOutput.slice(markerIndex + marker.length);
+  const first = tail.indexOf("{");
+  if (first < 0) return { status: "incomplete", reason: "Publishing metadata JSON was missing." };
+  let depth = 0, end = -1, inString = false, escaped = false;
+  for (let i = first; i < tail.length; i++) {
+    const ch = tail[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) { end = i + 1; break; }
+  }
+  if (end < 0) return { status: "incomplete", reason: "Publishing metadata JSON was incomplete." };
+  let metadata;
+  try { metadata = JSON.parse(tail.slice(first, end)); }
+  catch { return { status: "incomplete", reason: "Publishing metadata JSON was invalid." }; }
+  const title = String(metadata.title || "").trim();
+  const description = String(metadata.description || "").trim();
+  const tags = Array.isArray(metadata.tags) ? metadata.tags.map(v => String(v).trim()).filter(Boolean).slice(0, 15) : [];
+  const hashtags = Array.isArray(metadata.hashtags) ? metadata.hashtags.map(v => String(v).replace(/^#/, "").trim()).filter(Boolean).slice(0, 5) : [];
+  const captions = String(metadata.captions_srt || "").trim();
+  if (!title || title.length > 100 || !description || !tags.length || !captions || !metadata.thumbnail_concept) {
+    return { status: "incomplete", reason: "Required title, description, tags, captions or thumbnail concept were missing." };
+  }
+  return {
+    status: "ready",
+    platform: "youtube",
+    title,
+    description,
+    tags,
+    hashtags,
+    opening_hook: String(metadata.opening_hook || "").trim(),
+    pinned_comment: String(metadata.pinned_comment || "").trim(),
+    captions_srt: captions,
+    thumbnail_concept: String(metadata.thumbnail_concept).trim(),
+    category_id: String(metadata.category_id || "28"),
+    privacy_status: "private",
+    approval_required: true,
+    upload_enabled: false,
+    prepared_at: new Date().toISOString()
+  };
 }
 
 function parseScenePack(raw) {
@@ -523,8 +572,10 @@ async function processQueuedJob(env) {
         job.result = { ...(job.result || {}), scene_pack_raw: output };
       }
       const visualAssets = await generateVisualAssets(env, job, output, headers);
+      const storyStage = (pipeline.outputs || []).find(stage => stage.capability === "story_development");
+      const publishingPackage = parsePublishingMetadata(storyStage?.output || "");
       const combinedOutput = "DAILY SCIENCE VIDEO PRODUCTION PACKAGE\n\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\n" + stage.output).join("\n\n---\n\n") + "\n\n---\nVISUAL ASSETS\n" + visualAssets.assets.map((asset, index) => (index + 1) + ". " + asset.title + "\n" + asset.preview_url).join("\n\n");
-      const saveAssets = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: combinedOutput, assets: visualAssets.assets, pipeline: { id: pipeline.id, stages_completed: 4, qa_gate: "PASS", visual_assets_generated: true, scene_count: visualAssets.scene_count }, visual_asset_metadata: { model: visualAssets.model, storage: visualAssets.storage, signed_url_ttl_seconds: visualAssets.signed_url_ttl_seconds, scene_count: visualAssets.scene_count, generated_count: visualAssets.generated_count, fallback_count: visualAssets.fallback_count, primary_generated_count: visualAssets.primary_generated_count, horde_generated_count: visualAssets.horde_generated_count, commons_sourced_count: visualAssets.commons_sourced_count }, agent_id: job.agent_id, model: env.AI_MODEL }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
+      const saveAssets = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: combinedOutput, publishing_package: publishingPackage, assets: visualAssets.assets, pipeline: { id: pipeline.id, stages_completed: 4, qa_gate: "PASS", visual_assets_generated: true, scene_count: visualAssets.scene_count }, visual_asset_metadata: { model: visualAssets.model, storage: visualAssets.storage, signed_url_ttl_seconds: visualAssets.signed_url_ttl_seconds, scene_count: visualAssets.scene_count, generated_count: visualAssets.generated_count, fallback_count: visualAssets.fallback_count, primary_generated_count: visualAssets.primary_generated_count, horde_generated_count: visualAssets.horde_generated_count, commons_sourced_count: visualAssets.commons_sourced_count }, agent_id: job.agent_id, model: env.AI_MODEL }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
       if (!saveAssets.ok) throw new Error("Could not save visual asset package: " + saveAssets.status);
       return;
     }
