@@ -18,5 +18,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate renderer syntax
-        run: node --check ai-media-studio/cloud-render/render-video.mjs
+      - name: Install renderer dependencies
+        working-directory: ai-media-studio/cloud-render
+        run: npm install --no-audit --no-fund
+      - name: Validate renderer scripts
+        run: |
+          node --check ai-media-studio/cloud-render/render-video.mjs
+          node --check ai-media-studio/cloud-render/check-queue.mjs
