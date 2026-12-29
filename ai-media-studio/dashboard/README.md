@@ -50,3 +50,15 @@ npm run dev
 3. Add a fully free, no-billing execution path only after its current access limits and terms are verified.
 4. Implement server-only job dispatch only when a genuinely free execution environment is available.
 5. Add QA and exact-version approval actions before any publishing workflow.
+
+## YouTube private upload
+The owner review queue includes a separate **Upload privately to YouTube** action for an already-approved daily science video. The server checks the authenticated owner, approved job state, complete rendered MP4 and ready YouTube metadata package before uploading. Uploads are always created with YouTube privacy set to `private`; there is no public or scheduled-publish action.
+
+Configure these as server-side environment variables in the hosting provider (never prefix them with `NEXT_PUBLIC_`):
+- `YOUTUBE_CLIENT_ID`
+- `YOUTUBE_CLIENT_SECRET`
+- `YOUTUBE_REFRESH_TOKEN`
+
+The Google OAuth refresh token must be authorised for the `https://www.googleapis.com/auth/youtube.upload` scope and belong to the channel that should receive uploads. Enable YouTube Data API v3 in the associated Google Cloud project. The OAuth consent screen and test-user configuration must permit the channel owner to authorise the app. After adding or changing the variables, redeploy the dashboard. The readiness endpoint only reports whether all three values are present; it does not verify channel permissions until an upload is attempted.
+
+The upload endpoint uses YouTube's resumable upload flow, limits source MP4s to 50 MiB, and saves the returned video ID to the approved job. A failed request must be checked in YouTube Studio before retrying, to avoid duplicate uploads. Captions remain available as an SRT publishing asset in the dashboard; they are not yet inserted as a separate YouTube captions track.
