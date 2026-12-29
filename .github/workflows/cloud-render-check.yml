@@ -24,4 +24,4 @@ jobs:
       - name: Validate renderer scripts
         run: |
           node --check ai-media-studio/cloud-render/render-video.mjs
-          node --check ai-media-studio/cloud-render/check-queue.mjs
+          node --check ai-media-studio/cloud-render/check-queue.mjs\n          cd ai-media-studio/cloud-render && node --input-type=module -e "import { KokoroTTS } from \\\"kokoro-js\\\"; if (typeof KokoroTTS.from_pretrained !== \\\"function\\\") process.exit(1)"
