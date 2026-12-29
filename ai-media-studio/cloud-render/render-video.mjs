@@ -9,7 +9,7 @@ const exec = promisify(execFile);
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const OWNER_USER_ID = process.env.OWNER_USER_ID;
-const BUCKET = "exempliq-renders";
+const SOURCE_BUCKET = "exempliq-media";\nconst BUCKET = "exempliq-renders";
 const headers = { apikey: SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY, "Content-Type": "application/json" };
 if (!SUPABASE_URL || !SERVICE_KEY || !OWNER_USER_ID) throw new Error("Cloud renderer is missing required Supabase configuration.");
 
@@ -34,7 +34,7 @@ async function patchJob(id, result) {
   if (!response.ok) throw new Error("Could not update render job: " + response.status);
 }
 async function signedUrl(path) {
-  const response = await fetch(SUPABASE_URL + "/storage/v1/object/sign/" + BUCKET + "/" + path.split("/").map(encodeURIComponent).join("/"), {
+  const response = await fetch(SUPABASE_URL + "/storage/v1/object/sign/" + SOURCE_BUCKET + "/" + path.split("/").map(encodeURIComponent).join("/"), {
     method: "POST", headers, body: JSON.stringify({ expiresIn: 3600 })
   });
   if (!response.ok) throw new Error("Could not sign scene image: " + response.status);
