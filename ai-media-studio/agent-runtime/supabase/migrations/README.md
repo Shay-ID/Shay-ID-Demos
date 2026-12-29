@@ -28,3 +28,15 @@ The Worker fails closed if this ledger or its RPC is unavailable. It will pause 
 - Local Kokoro speech synthesis and browser video rendering do not call a metered inference or rendering API.
 
 These are application-level ceilings, not a live reading of total account usage. Keep the Cloudflare Workers Free plan if you require Cloudflare's account-level hard stop instead of paid-plan overage, and review the Supabase organization plan/usage separately. The storage ceiling reserves headroom for other project assets; it does not meter downloads/egress.
+
+## Cloud video rendering
+
+The public-repository workflow `.github/workflows/exempliq-cloud-video-render.yml` uses standard GitHub-hosted Ubuntu runners, open-source Kokoro ONNX speech synthesis and FFmpeg to create an MP4 away from the owner's laptop. Standard GitHub-hosted runners are free for public repositories; do not switch this workflow to a larger runner. The workflow is scheduled every 10 minutes and processes at most one waiting video per run.
+
+- Cloud rendering is capped at 1 video/day by the same quota ledger.
+- Source image downloads are capped at 100 MiB/day (12 MiB reserved per scene, max 8 scenes).
+- Each final MP4 is capped at 50 MiB; storage writes still use the 50 MiB/day and 500 MiB/month ceilings.
+- Render jobs are private in Supabase Storage bucket `exempliq-renders`; signed preview links expire after seven days.
+- If rendering fails, the job records a retry state. Quota exhaustion pauses until the reported reset. A stale render claim can be recovered after 45 minutes.
+- The workflow needs the GitHub repository secret `SUPABASE_SERVICE_ROLE_KEY`. It never prints the secret. The workflow schedule only runs from the repository's default branch, so this automation is not active until its code is merged there.
+- This workflow does not publish to social platforms. Owner approval remains the final gate.
