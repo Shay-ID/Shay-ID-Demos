@@ -44,5 +44,5 @@ The public-repository workflow `.github/workflows/exempliq-cloud-video-render.ym
 - Each final MP4 is capped at 50 MiB; storage writes still use the 50 MiB/day and 500 MiB/month ceilings.
 - Render jobs are private in Supabase Storage bucket `exempliq-renders`; signed preview links expire after seven days.
 - If rendering fails, the job records a retry state. Quota exhaustion pauses until the reported reset. A stale render claim can be recovered after 45 minutes.
-- The workflow needs the GitHub repository secret `SUPABASE_SERVICE_ROLE_KEY`. It never prints the secret. The workflow schedule only runs from the repository's default branch, so this automation is not active until its code is merged there.
+- The workflow needs the GitHub repository secrets `SUPABASE_SERVICE_ROLE_KEY` and `OWNER_USER_ID`. Store both in repository Actions secrets. It never prints either secret. The workflow schedule only runs from the repository's default branch, so this automation is not active until its code is merged there.
 - This workflow does not publish to social platforms. Owner approval remains the final gate.
