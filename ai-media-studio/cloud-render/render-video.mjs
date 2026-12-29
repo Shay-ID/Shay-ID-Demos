@@ -9,7 +9,7 @@ const exec = promisify(execFile);
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const OWNER_USER_ID = process.env.OWNER_USER_ID;
-const BUCKET = "exempliq-media";
+const BUCKET = "exempliq-renders";
 const headers = { apikey: SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY, "Content-Type": "application/json" };
 if (!SUPABASE_URL || !SERVICE_KEY || !OWNER_USER_ID) throw new Error("Cloud renderer is missing required Supabase configuration.");
 
@@ -49,6 +49,16 @@ async function downloadImage(asset, destination) {
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (!bytes.length || bytes.length > 12 * 1024 * 1024) throw new Error("Scene artwork exceeded the per-image download limit.");
   await writeFile(destination, bytes);
+}
+async function ensureRenderBucket() {
+  const check = await fetch(SUPABASE_URL + "/storage/v1/bucket/" + BUCKET, { headers });
+  if (check.ok) return;
+  if (check.status !== 404) throw new Error("Could not inspect private video bucket: " + check.status);
+  const create = await fetch(SUPABASE_URL + "/storage/v1/bucket", {
+    method: "POST", headers,
+    body: JSON.stringify({ id: BUCKET, name: BUCKET, public: false, file_size_limit: 52428800, allowed_mime_types: ["video/mp4"] })
+  });
+  if (!create.ok && create.status !== 409) throw new Error("Could not create private video bucket: " + create.status);
 }
 function wrap(value, max = 42) {
   const words = String(value || "").split(/\s+/);
@@ -133,7 +143,7 @@ async function run() {
       await audio.save(audioPath);
       const duration = audio.audio.length / audio.sampling_rate;
       if (!Number.isFinite(duration) || duration <= 0 || duration > 90) throw new Error("Invalid narration duration for scene " + (index + 1) + ".");
-      const caption = wrap(asset.narration, 42).join("\\N").replace(/-->/g, "→");
+      const caption = wrap(asset.narration, 42).join("\n").replace(/-->/g, "→");
       await writeFile(subtitlePath, "1\n" + stamp(0) + " --> " + stamp(duration) + "\n" + caption + "\n\n", "utf8");
       const vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,zoompan=z='min(zoom+0.00035,1.06)':d=1:s=720x1280:fps=24,subtitles='" + subtitlePath + "':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,MarginV=120'";
       await exec("ffmpeg", ["-y", "-loop", "1", "-framerate", "24", "-i", imagePath, "-i", audioPath, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-pix_fmt", "yuv420p", "-r", "24", "-c:a", "aac", "-b:a", "128k", "-shortest", "-t", String(duration), "-movflags", "+faststart", segmentPath], { maxBuffer: 8 * 1024 * 1024 });
