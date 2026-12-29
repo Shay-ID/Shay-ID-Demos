@@ -1,3 +1,5 @@
+import { shouldEnqueueDailySciencePipeline, dailyScienceIdempotencyKey } from "./scheduler.mjs";
+
 function decodeXml(value) {
   return value
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -88,18 +90,13 @@ async function enqueueDailySciencePipeline(env) {
   const now = new Date();
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const lookbackStart = new Date(dayStart.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const dayStartIso = dayStart.toISOString();
-  // Keep one production run moving at a time, but do not let an item waiting
-  // for the owner's review or publishing block tomorrow's next draft.
+  // Keep one production run moving at a time, but let tomorrow's draft start
+  // while an earlier finished item waits for owner review or publishing.
   const url = env.SUPABASE_URL + "/rest/v1/jobs?select=id,payload,status,created_at&owner_id=eq." + encodeURIComponent(env.OWNER_USER_ID) + "&created_at=gte." + encodeURIComponent(lookbackStart) + "&order=created_at.desc&limit=200";
   const response = await fetch(url, { headers });
   if (!response.ok) throw new Error("Could not check recent science pipeline jobs: " + response.status);
   const jobs = await response.json();
-  const scienceJobs = jobs.filter(job => job.payload?.pipeline?.id === "daily_science_video");
-  const pipelineInProgress = scienceJobs.some(job => job.status === "queued" || job.status === "running");
-  if (pipelineInProgress) return;
-  const alreadyStartedToday = scienceJobs.some(job => Date.parse(job.created_at) >= Date.parse(dayStartIso));
-  if (alreadyStartedToday) return;
+  if (!shouldEnqueueDailySciencePipeline(jobs, now)) return;
   const first = DAILY_SCIENCE_PIPELINE[0];
   const inserted = await fetch(env.SUPABASE_URL + "/rest/v1/jobs", {
     method: "POST",
@@ -107,7 +104,7 @@ async function enqueueDailySciencePipeline(env) {
     body: JSON.stringify({
       owner_id: env.OWNER_USER_ID,
       task_id: crypto.randomUUID(),
-      idempotency_key: "daily-science-video-" + now.toISOString().slice(0, 10),
+      idempotency_key: dailyScienceIdempotencyKey(now),
       agent_id: first.agent_id,
       capability: first.capability,
       objective: first.objective,
