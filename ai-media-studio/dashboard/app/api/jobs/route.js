@@ -127,5 +127,5 @@ export async function PATCH(request) {
 
   if (error) return NextResponse.json({ error: "Approval could not be saved." }, { status: 500 });
   if (!data) return NextResponse.json({ error: "This item is no longer awaiting approval." }, { status: 409 });
-  return NextResponse.json({ job: data, message: "Owner approval recorded. Publishing is not connected." });
+  return NextResponse.json({ job: data, message: "Owner approval recorded. YouTube upload, when configured, remains a separate owner-triggered action. No platform post has been made." });
 }
