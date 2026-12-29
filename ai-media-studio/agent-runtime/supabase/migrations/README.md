@@ -20,7 +20,8 @@ The Worker fails closed if this ledger or its RPC is unavailable. It will pause 
 - Cloudflare Workers AI: 2,000 reserved Neurons/day for this application, shared by text and image inference.
 - Google Trends RSS: 4 feed requests/day (one per configured market).
 - arXiv API: 3 feed requests/day (one per configured research category).
-- AI Horde fallback: 8 volunteer-network image requests/day using the FLUX.1-Schnell fp8 (Compact) model under Apache-2.0. Each request can wait up to 8 minutes across Worker cron resumptions before being cancelled.\n- Wikimedia Commons tertiary fallback: 8 image searches/day, used only when both generation providers cannot produce a scene.
+- AI Horde fallback: 8 volunteer-network image requests/day using the FLUX.1-Schnell fp8 (Compact) model under Apache-2.0. Each request can wait up to 8 minutes across Worker cron resumptions before being cancelled.
+- Wikimedia Commons tertiary fallback: 8 image searches/day, used only when both generation providers cannot produce a scene.
 - Supabase Storage writes: 50 MiB/day and 500 MiB/month of newly generated assets.
 - Quota reservations are atomic in Postgres, so overlapping Worker invocations cannot reserve past the app's configured ceiling.
 - A provider quota/rate-limit response pauses the current job until the next UTC day.
