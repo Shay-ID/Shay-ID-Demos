@@ -87,7 +87,9 @@ async function makeCreditsSvg(assets, path) {
   for (const asset of assets.filter(item => item.visual_source?.type === "licensed_source")) {
     const source = asset.visual_source;
     rows.push((source.title || asset.title) + " · " + (source.artist || "Artist not listed") + " · " + source.license);
-    if (source.source_page) rows.push(source.source_page);
+    if (source.attribution) rows.push(source.attribution);
+    if (source.source_page) rows.push("Source: " + source.source_page);
+    if (source.license_url) rows.push("Licence: " + source.license_url);
   }
   let y = 235;
   const body = [];
