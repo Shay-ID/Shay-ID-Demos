@@ -67,7 +67,7 @@ export default function JobQueue() {
         body: JSON.stringify({ job_id: job.id, action: "approve" })
       });
       await readResponse(response);
-      setMessage("Approval recorded. Publishing is not connected yet, so this item has not been posted.");
+      setMessage("Owner approval recorded. Publishing is a separate action; no platform post has been made yet.");
       await loadJobs();
     } catch (error) {
       setMessage(error.message || "Approval could not be recorded.");
@@ -93,7 +93,7 @@ export default function JobQueue() {
             <article className="queue-item" key={job.id}>
               <div className="queue-item-copy">
                 <strong>{String(job.capability || "Production task").replaceAll("_", " ")}</strong>
-                {job.payload?.pipeline?.id === "daily_science_video" && <span className="pipeline-progress">Daily science video · {job.status === "needs_review" ? (job.result?.pipeline?.visual_assets_generated ? `QA passed · ${job.result?.assets?.length || 0} scene visuals · ${job.result?.video_render_status === "ready" ? "MP4 ready" : "video " + (job.result?.video_render_status || "queued")}` : job.result?.pipeline?.qa_gate === "REVISE_OR_UNCLEAR" ? "QA hold · owner review required" : "Ready for owner review") : `Stage ${(job.payload.pipeline.stage_index ?? 0) + 1} of 4`}</span>}
+                {job.payload?.pipeline?.id === "daily_science_video" && <span className="pipeline-progress">Science media pipeline · {job.status === "needs_review" ? (job.result?.pipeline?.visual_assets_generated ? `QA passed · ${job.result?.assets?.length || 0} scene visuals · ${job.result?.video_render_status === "ready" ? "MP4 ready" : "video " + (job.result?.video_render_status || "queued")}` : job.result?.pipeline?.qa_gate === "REVISE_OR_UNCLEAR" ? "QA hold · owner review required" : "Ready for owner review") : `Stage ${(job.payload.pipeline.stage_index ?? 0) + 1} of 4`}</span>}
                 <span>{job.objective}</span>
                 {Array.isArray(job.result?.assets) && job.result.assets.length > 0 && <div className="visual-asset-grid">{job.result.assets.map((asset, index) => <figure className="visual-asset" key={asset.storage_path || index}><img src={asset.preview_url} alt={asset.title || `Generated scene ${index + 1}`} loading="lazy" /><figcaption><strong>{asset.title || `Scene ${index + 1}`}</strong>{asset.narration && <span>{asset.narration}</span>}{asset.visual_source?.type === "licensed_source" && <span className="visual-source-note">Openly licensed · {asset.visual_source.provider} · <a href={asset.visual_source.license_url} target="_blank" rel="noreferrer">{asset.visual_source.license}</a> · Artist: {asset.visual_source.artist || "Not listed"} · <a href={asset.visual_source.source_page} target="_blank" rel="noreferrer">Source and attribution</a></span>}{asset.visual_source?.type === "generated" && <span className="visual-source-note">AI-generated · {asset.visual_source.provider}{asset.visual_source.model && " · " + asset.visual_source.model}{asset.visual_source.model_license && <> · <a href={asset.visual_source.model_license_url} target="_blank" rel="noreferrer">{asset.visual_source.model_license}</a></>}</span>}</figcaption></figure>)}</div>}
                 {job.result?.video_render_status && job.result.video_render_status !== "ready" && <span className="pipeline-progress">Cloud video render · {String(job.result.video_render_status).replaceAll("_", " ")}{job.result.video_render_error ? " · " + job.result.video_render_error : ""}</span>}
@@ -111,12 +111,12 @@ export default function JobQueue() {
                     <p><strong>Tags:</strong> {job.result.publishing_package.tags.join(", ")}</p>
                     <p><strong>Hashtags:</strong> {job.result.publishing_package.hashtags.map(tag => "#" + tag).join(" ")}</p>
                     <p><strong>Thumbnail:</strong> {job.result.publishing_package.thumbnail_concept}</p>
-                    <p><strong>Default privacy:</strong> Private · Owner approval required · Upload not connected</p>
+                    <p><strong>Default privacy:</strong> Private · Owner approval required · upload action required</p>
                     <details><summary>Captions (SRT)</summary><pre>{job.result.publishing_package.captions_srt}</pre></details>
                   </> : <p>{job.result.publishing_package.reason || "The publishing metadata is incomplete."}</p>}
                 </details>}
                 {job.payload?.pipeline?.id === "daily_science_video" && job.result?.pipeline?.qa_gate === "PASS" && Array.isArray(job.result?.assets) && job.result.assets.length >= 4 && job.result.assets.length <= 8 && job.result?.video_render_status === "failed" && <LocalVideoRenderer jobId={job.id} assets={job.result.assets} />}
-                {job.result?.output && <details className="job-result"><summary>View agent report</summary><pre>{job.result.output}</pre></details>}
+                {job.result?.output && <details className="job-result"><summary>View production report</summary><pre>{job.result.output}</pre></details>}
                 {job.error_message && <span className="job-error">{job.error_message}</span>}
                 {job.status === "queued" && job.scheduled_at && new Date(job.scheduled_at) > new Date() && <span className="pipeline-progress">{job.error_message?.includes("AI Horde") ? "Waiting for free AI Horde image generation" : "Paused by service quota"} · resumes {new Date(job.scheduled_at).toLocaleString()}</span>}
                 {job.status === "needs_review" && (() => {
@@ -127,7 +127,7 @@ export default function JobQueue() {
                   const reviewBlocked = isDailyVideo && (!qaPassed || !visualsReady);
                   return (
                     <div className="approval-control">
-                      {reviewBlocked && <span className="job-error">Approval locked: editorial QA must pass, every scene visual must be present, and the cloud-rendered MP4 must be ready.</span>}
+                      {reviewBlocked && <span className="job-error">Approval locked: editorial QA must pass, every planned scene visual must be present, and the rendered MP4 must be ready.</span>}
                       <button type="button" onClick={() => approve(job)} disabled={busyId === job.id || reviewBlocked}>{busyId === job.id ? "Approving…" : "Approve"}</button>
                     </div>
                   );
@@ -137,7 +137,7 @@ export default function JobQueue() {
             </article>
           ))}
       </div>
-      <p className="panel-note">This is an owner review surface. Daily science videos can only be approved after editorial QA passes and every planned scene visual and cloud-rendered MP4 are ready. Some visuals may be sourced from Wikimedia Commons under a displayed open licence. Approval is separate from publishing. The YouTube action uploads only approved videos as Private; public release is not enabled. The cloud renderer creates a private narrated MP4 draft for review. A local browser renderer remains available only as a fallback after a cloud-render failure.</p>
+      <p className="panel-note">ExempliQ's current automated production path is the science-media workflow. A video can be approved only after editorial QA passes, all planned scene visuals are present and the rendered MP4 is ready. Some visuals may be sourced from Wikimedia Commons under a displayed open licence. Approval is separate from publishing. The available YouTube action uploads approved videos as Private; Instagram and Facebook publishing are not connected in this build. Cloud rendering creates a private narrated MP4 draft for review.</p>
     </section>
   );
 }
