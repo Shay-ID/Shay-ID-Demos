@@ -19,11 +19,15 @@ The Worker fails closed if this ledger or its RPC is unavailable. It will pause 
 
 - Cloudflare Workers AI: 2,000 reserved Neurons/day for this application, shared by text and image inference.
 - Google Trends RSS: 4 feed requests/day (one per configured market).
-- arXiv API: 3 feed requests/day (one per configured research category).\n- Wikimedia Commons fallback: 8 image searches/day, used only when the primary image model cannot produce a scene.
+- arXiv API: 3 feed requests/day (one per configured research category).
+- Wikimedia Commons fallback: 8 image searches/day, used only when the primary image model cannot produce a scene.
 - Supabase Storage writes: 50 MiB/day and 500 MiB/month of newly generated assets.
 - Quota reservations are atomic in Postgres, so overlapping Worker invocations cannot reserve past the app's configured ceiling.
 - A provider quota/rate-limit response pauses the current job until the next UTC day.
-- Visual packs contain 4-8 content-aware scenes, chosen from the story's distinct visual beats rather than a fixed image count.\n- Partially completed scenes are checkpointed, so a resumed job reuses completed images instead of spending more inference/storage allowance on them.\n- Cloudflare Workers AI is the primary image source. If generation is unavailable or its app-level inference allowance is exhausted, the Worker can search Wikimedia Commons for a relevant image with a recognised CC0, Public Domain, CC BY or CC BY-SA licence. The selected image's source page, licence, licence URL and artist/attribution text are retained in the job and shown in the approval centre.\n- Commons images are sourced assets, not AI-generated images. If no suitable openly licensed result is found, the scene fails safely rather than silently using an unlicensed image.
+- Visual packs contain 4-8 content-aware scenes, chosen from the story's distinct visual beats rather than a fixed image count.
+- Partially completed scenes are checkpointed, so a resumed job reuses completed images instead of spending more inference/storage allowance on them.
+- Cloudflare Workers AI is the primary image source. If generation is unavailable or its app-level inference allowance is exhausted, the Worker can search Wikimedia Commons for a relevant image with a recognised CC0, Public Domain, CC BY or CC BY-SA licence. The selected image's source page, licence, licence URL and artist/attribution text are retained in the job and shown in the approval centre.
+- Commons images are sourced assets, not AI-generated images. If no suitable openly licensed result is found, the scene fails safely rather than silently using an unlicensed image.
 - Feed request reservations are made before each external request; exhausted source allowances prevent further calls.
 - Local Kokoro speech synthesis and browser video rendering do not call a metered inference or rendering API.
 
@@ -31,9 +35,9 @@ These are application-level ceilings, not a live reading of total account usage.
 
 ## Cloud video rendering
 
-The public-repository workflow `.github/workflows/exempliq-cloud-video-render.yml` uses standard GitHub-hosted Ubuntu runners, open-source Kokoro ONNX speech synthesis and FFmpeg to create an MP4 away from the owner's laptop. Standard GitHub-hosted runners are free for public repositories; do not switch this workflow to a larger runner. The workflow is scheduled every 10 minutes and processes at most one waiting video per run.
+The public-repository workflow `.github/workflows/exempliq-cloud-video-render.yml` uses standard GitHub-hosted Ubuntu runners, open-source Kokoro ONNX speech synthesis and FFmpeg to create an MP4 away from the owner's laptop. Standard GitHub-hosted runners are free for public repositories; do not switch this workflow to a larger runner. The workflow is scheduled every 15 minutes and processes at most one waiting video per run.
 
-- Cloud rendering is capped at 1 video/day by the same quota ledger.
+- Cloud rendering is capped at 1 video/day by the same quota ledger.\n- Each render run is limited to one video and 30 minutes of runner time.
 - Source image downloads are capped at 100 MiB/day (12 MiB reserved per scene, max 8 scenes).
 - Each final MP4 is capped at 50 MiB; storage writes still use the 50 MiB/day and 500 MiB/month ceilings.
 - Render jobs are private in Supabase Storage bucket `exempliq-renders`; signed preview links expire after seven days.
