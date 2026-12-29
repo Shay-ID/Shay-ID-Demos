@@ -122,7 +122,14 @@ export async function POST(request) {
       updated_at: new Date().toISOString()
     }).eq("id", job.id).eq("owner_id", ownerId).eq("status", "approved")
       .eq("result->youtube->>upload_state", "uploading");
-    if (saveError) return NextResponse.json({ error: "Upload completed, but ExempliQ could not save the YouTube video ID. Check YouTube Studio before retrying.", video_id: youtube.id }, { status: 502 });
+    if (saveError) {
+      await supabase.from("jobs").update({
+        result: { ...claimResult, youtube: { ...claimResult.youtube, upload_state: "upload_unknown", video_id: youtube.id, last_error: "Upload completed but the result could not be saved." } },
+        updated_at: new Date().toISOString()
+      }).eq("id", job.id).eq("owner_id", ownerId).eq("status", "approved")
+        .eq("result->youtube->>upload_state", "uploading");
+      return NextResponse.json({ error: "Upload completed, but ExempliQ could not save the YouTube video ID. Check YouTube Studio before retrying.", video_id: youtube.id }, { status: 502 });
+    }
     return NextResponse.json({ uploaded: true, privacy_status: "private", video_id: youtube.id, url: "https://www.youtube.com/watch?v=" + youtube.id });
   } catch (error) {
     if (uploadAttempted) {
