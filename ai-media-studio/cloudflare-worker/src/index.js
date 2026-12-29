@@ -121,7 +121,7 @@ async function ensureMediaBucket(env, headers) {
   const create = await fetch(env.SUPABASE_URL + "/storage/v1/bucket", {
     method: "POST",
     headers,
-    body: JSON.stringify({ id: bucket, name: bucket, public: false, file_size_limit: 10485760, allowed_mime_types: ["image/jpeg", "image/png", "image/webp", "image/gif", "application/json"] })
+    body: JSON.stringify({ id: bucket, name: bucket, public: false, file_size_limit: 10485760, allowed_mime_types: ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "application/json"] })
   });
   if (!create.ok && create.status !== 409) throw new Error("Could not create private media bucket: " + create.status);
   return bucket;
