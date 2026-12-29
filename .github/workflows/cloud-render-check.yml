@@ -1,0 +1,22 @@
+name: Cloud Renderer Check
+
+on:
+  push:
+    paths:
+      - "ai-media-studio/cloud-render/**"
+      - ".github/workflows/cloud-render-check.yml"
+  pull_request:
+    paths:
+      - "ai-media-studio/cloud-render/**"
+      - ".github/workflows/cloud-render-check.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate renderer syntax
+        run: node --check ai-media-studio/cloud-render/render-video.mjs
