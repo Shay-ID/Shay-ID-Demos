@@ -13,6 +13,7 @@ export default function JobQueue() {
   const [jobs, setJobs] = useState([]);
   const [message, setMessage] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [youtubeConfigured, setYoutubeConfigured] = useState(false);
 
   const loadJobs = useCallback(async () => {
     const response = await fetch("/api/jobs", { cache: "no-store", headers: { Accept: "application/json" } });
@@ -22,6 +23,7 @@ export default function JobQueue() {
 
   useEffect(() => {
     let active = true;
+    fetch("/api/youtube/status", { cache: "no-store" }).then(readResponse).then(result => { if (active) setYoutubeConfigured(result.configured === true); }).catch(() => { if (active) setYoutubeConfigured(false); });
     const refresh = async () => {
       try {
         const response = await fetch("/api/jobs", { cache: "no-store", headers: { Accept: "application/json" } });
@@ -35,6 +37,25 @@ export default function JobQueue() {
     const timer = window.setInterval(refresh, 15000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
+
+  async function uploadToYouTube(job) {
+    setBusyId(job.id);
+    setMessage("");
+    try {
+      const response = await fetch("/api/youtube/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ job_id: job.id })
+      });
+      const result = await readResponse(response);
+      setMessage(`Uploaded privately to YouTube: ${result.url}`);
+      await loadJobs();
+    } catch (error) {
+      setMessage(error.message || "YouTube upload failed.");
+    } finally {
+      setBusyId("");
+    }
+  }
 
   async function approve(job) {
     setBusyId(job.id);
@@ -77,6 +98,11 @@ export default function JobQueue() {
                 {Array.isArray(job.result?.assets) && job.result.assets.length > 0 && <div className="visual-asset-grid">{job.result.assets.map((asset, index) => <figure className="visual-asset" key={asset.storage_path || index}><img src={asset.preview_url} alt={asset.title || `Generated scene ${index + 1}`} loading="lazy" /><figcaption><strong>{asset.title || `Scene ${index + 1}`}</strong>{asset.narration && <span>{asset.narration}</span>}{asset.visual_source?.type === "licensed_source" && <span className="visual-source-note">Openly licensed · {asset.visual_source.provider} · <a href={asset.visual_source.license_url} target="_blank" rel="noreferrer">{asset.visual_source.license}</a> · Artist: {asset.visual_source.artist || "Not listed"} · <a href={asset.visual_source.source_page} target="_blank" rel="noreferrer">Source and attribution</a></span>}{asset.visual_source?.type === "generated" && <span className="visual-source-note">AI-generated · {asset.visual_source.provider}{asset.visual_source.model && " · " + asset.visual_source.model}{asset.visual_source.model_license && <> · <a href={asset.visual_source.model_license_url} target="_blank" rel="noreferrer">{asset.visual_source.model_license}</a></>}</span>}</figcaption></figure>)}</div>}
                 {job.result?.video_render_status && job.result.video_render_status !== "ready" && <span className="pipeline-progress">Cloud video render · {String(job.result.video_render_status).replaceAll("_", " ")}{job.result.video_render_error ? " · " + job.result.video_render_error : ""}</span>}
                 {job.result?.video_url && <video controls preload="metadata" style={{ width: "min(100%, 320px)", marginTop: 10, borderRadius: 8 }} src={job.result.video_url}>Video preview</video>}
+                {job.status === "approved" && job.payload?.pipeline?.id === "daily_science_video" && job.result?.publishing_package?.status === "ready" && <div className="approval-control">
+                  {job.result?.youtube?.video_id
+                    ? <span className="pipeline-progress">Uploaded privately · <a href={job.result.youtube.url} target="_blank" rel="noreferrer">Open YouTube video</a></span>
+                    : <><button type="button" onClick={() => uploadToYouTube(job)} disabled={busyId === job.id || !youtubeConfigured}>{busyId === job.id ? "Uploading…" : "Upload privately to YouTube"}</button><span className="pipeline-progress">{youtubeConfigured ? "Uploads as Private. Public release is not enabled." : "YouTube OAuth credentials are not configured in the hosting environment."}</span></>}
+                </div>}
                 {job.result?.publishing_package && <details className="job-result" open={job.result.publishing_package.status === "ready"}>
                   <summary>YouTube publishing package · {job.result.publishing_package.status === "ready" ? "Ready for setup" : "Needs metadata repair"}</summary>
                   {job.result.publishing_package.status === "ready" ? <>
@@ -111,7 +137,7 @@ export default function JobQueue() {
             </article>
           ))}
       </div>
-      <p className="panel-note">This is an owner review surface. Daily science videos can only be approved after editorial QA passes and every planned scene visual and cloud-rendered MP4 are ready. Some visuals may be sourced from Wikimedia Commons under a displayed open licence. Approval is recorded in the job queue; it does not publish. The cloud renderer creates a private narrated MP4 draft for review. A local browser renderer remains available only as a fallback after a cloud-render failure. Approval does not publish.</p>
+      <p className="panel-note">This is an owner review surface. Daily science videos can only be approved after editorial QA passes and every planned scene visual and cloud-rendered MP4 are ready. Some visuals may be sourced from Wikimedia Commons under a displayed open licence. Approval is separate from publishing. The YouTube action uploads only approved videos as Private; public release is not enabled. The cloud renderer creates a private narrated MP4 draft for review. A local browser renderer remains available only as a fallback after a cloud-render failure.</p>
     </section>
   );
 }
