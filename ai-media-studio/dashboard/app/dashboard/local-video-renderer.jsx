@@ -111,8 +111,49 @@ export default function LocalVideoRenderer({ jobId, assets }) {
       let elapsed = 0;
       for (const duration of sceneDurations) { starts.push(elapsed); elapsed += duration; }
 
+      const creditDuration = assets.some(asset => asset.visual_source?.type === "licensed_source") ? 8 : 0;
+      const totalDuration = elapsed + creditDuration;
+
       function drawFrame(time) {
-        const seconds = Math.min(time, elapsed);
+        const seconds = Math.min(time, totalDuration);
+        if (seconds >= elapsed && creditDuration > 0) {
+          context.fillStyle = "#070b16";
+          context.fillRect(0, 0, WIDTH, HEIGHT);
+          context.fillStyle = "#a7d8ff";
+          context.font = "600 22px Arial";
+          context.fillText("EXEMPLIQ  /  IMAGE CREDITS", 48, 88);
+          context.fillStyle = "#ffffff";
+          context.font = "700 38px Arial";
+          context.fillText("Visual sources & licences", 48, 170);
+          context.font = "400 19px Arial";
+          let y = 235;
+          for (const asset of assets.filter(item => item.visual_source?.type === "licensed_source")) {
+            const source = asset.visual_source;
+            const credit = (source.title || asset.title) + " · " + (source.artist || "Artist not listed") + " · " + source.license;
+            const lines = wrapText(context, credit, WIDTH - 96);
+            for (const line of lines) {
+              if (y > HEIGHT - 150) break;
+              context.fillStyle = "#f4f6fb";
+              context.fillText(line, 48, y);
+              y += 28;
+            }
+            if (y <= HEIGHT - 150 && source.source_page) {
+              for (const line of wrapText(context, source.source_page, WIDTH - 96)) {
+                if (y > HEIGHT - 150) break;
+                context.fillStyle = "#8bc8ff";
+                context.font = "400 15px Arial";
+                context.fillText(line, 48, y);
+                context.font = "400 19px Arial";
+                y += 23;
+              }
+            }
+            y += 20;
+          }
+          context.fillStyle = "#a7d8ff";
+          context.font = "400 18px Arial";
+          context.fillText("Licence details are retained with the production record.", 48, HEIGHT - 80);
+          return;
+        }
         let sceneIndex = starts.findIndex((start, index) => seconds < start + sceneDurations[index]);
         if (sceneIndex < 0) sceneIndex = assets.length - 1;
         const sceneStart = starts[sceneIndex];
@@ -159,8 +200,8 @@ export default function LocalVideoRenderer({ jobId, assets }) {
         function frame(now) {
           const seconds = (now - startedAt) / 1000;
           drawFrame(seconds);
-          setProgress("Rendering video · " + Math.min(100, Math.round(seconds / elapsed * 100)) + "%");
-          if (seconds < elapsed) requestAnimationFrame(frame);
+          setProgress("Rendering video · " + Math.min(100, Math.round(seconds / totalDuration * 100)) + "%");
+          if (seconds < totalDuration) requestAnimationFrame(frame);
           else resolve();
         }
         requestAnimationFrame(frame);
