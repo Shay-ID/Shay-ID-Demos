@@ -1,21 +1,38 @@
-# Media & Commerce Dashboard
+# ExempliQ | AI-Enabled Learning & Media
 
-Private Next.js dashboard for the two independent production pipelines and product-promotion branch.
+ExempliQ makes content meaningful. This private dashboard is the owner control room for a reusable content intelligence engine, with media production as the first automated workflow and learning and digital products as planned expansions.
 
-## Current status
-- Owner sign-in and server-side identity verification are implemented.
-- The dashboard route checks the verified Supabase JWT subject against `OWNER_USER_ID`.
-- Supabase cookie refresh runs in Next.js middleware.
-- Owner-scoped job submission and queue retrieval endpoints are implemented. Jobs are stored in Supabase when configured.
-- The Story Production Workbench creates a structured production prompt, accepts a manually prepared draft, provides an editorial checklist, and exports Markdown.
-- The workbench makes no model API call and requires no API key, paid integration, or billing setup.
-- The workbench does not claim to browse, independently fact-check, generate video, or execute queued jobs.
-- A hosted runner is not connected, so queued jobs do not execute yet.
-- Live artifacts, approval actions, full agent execution, publishing, listings and payments are not connected.
-- No secrets or user data belong in GitHub.
+## Operating model
+- One ExempliQ brand across learning, media and digital products.
+- Shared capabilities are intended to include research, writing, editorial QA, visual production, rendering, distribution and performance feedback.
+- The currently implemented end-to-end production workflow is the daily science-media pipeline.
+- The agent registry also contains digital-product research, product development, product QA and promotion definitions. These are registered workflow blueprints, not verified end-to-end autonomous production systems.
+- The owner remains the final approver. No public release is automatic.
+
+## Current implementation
+- Private owner sign-in and server-side identity verification.
+- Owner-scoped Supabase job queue and dashboard refresh.
+- Cloudflare Worker scheduled queue processor and daily science-video pipeline implementation.
+- Research inputs from Google Trends RSS and selected arXiv feeds, with source IDs and a separate evidence traceability audit. Citation traceability is not independent scientific fact verification.
+- Story development includes narration, scene planning and publishing metadata.
+- Editorial QA gate must explicitly pass before visual production.
+- Visual production uses Cloudflare Workers AI, with AI Horde and openly licensed Wikimedia Commons fallback paths.
+- Private Supabase Storage for scene assets and rendered video.
+- Cloud rendering workflow using open-source FFmpeg and Kokoro TTS on a standard GitHub-hosted runner, subject to the repository's available runner allowance and workflow activation.
+- Dashboard review of scene assets, rendered MP4 and publishing metadata.
+- Owner approval endpoint validates QA, scene completeness and rendered video.
+- An owner-triggered YouTube upload route exists. It requires server-side OAuth configuration and has not been verified against a live channel in this repository state. Uploads are forced to Private.
+- Instagram and Facebook publishing integrations are not implemented.
+- Payment collection, storefront and automated product delivery are not implemented.
+- A continuous next-video queue that guarantees the next video is already in production while the current video is being published is not yet implemented or verified.
+
+## Important release boundaries
+The latest code is on the feature branch and PR #12. CI checks passing do not establish that production deployment, database migration, Worker execution, cloud rendering or platform publishing are live. Verify each integration in its actual environment before describing it as operational.
+
+No PR merge, production deployment, migration application, paid API, payment method or public publishing action is authorised by this documentation. Keep provider credentials in server-side secret stores only; never commit or paste secrets into chat.
 
 ## Zero-payment operating rule
-The dashboard has no paid API dependency. No AI provider, model API, model SDK, or external AI connection is included. The workbench is a provider-neutral prompt and editorial tool. Any optional external writing process is entirely separate and user-controlled. Do not enable billing or add a payment method for this project.
+Use open-source software and genuinely free allowances only. Enforce hard daily/monthly caps, fail closed when quota accounting is unavailable, and pause gracefully when a service allowance is exhausted. Do not enable paid overages or require a payment method without explicit owner approval. The current quota ledger records reservations, not exact provider-billed usage.
 
 ## Runtime
 - Node.js 22
@@ -23,42 +40,17 @@ The dashboard has no paid API dependency. No AI provider, model API, model SDK, 
 - React 19
 - Supabase SSR 0.12.7
 
-## Environment
-Configure only if using the private dashboard and queue:
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- `OWNER_USER_ID` (the UUID of the one authorized owner account)
+## YouTube private upload configuration
+Configure these as server-side environment variables in the hosting provider. Never use NEXT_PUBLIC_ prefixes:
+- YOUTUBE_CLIENT_ID
+- YOUTUBE_CLIENT_SECRET
+- YOUTUBE_REFRESH_TOKEN
 
-Create the owner account privately in Supabase Auth. Public registration is not implemented. Never use a service-role key in browser code. Never commit secrets to GitHub or paste them into chat.
+The refresh token must have the https://www.googleapis.com/auth/youtube.upload scope and belong to the intended channel. Enable YouTube Data API v3 in the associated Google Cloud project. The upload route limits source MP4s to 50 MiB and creates Private videos only. Captions are prepared as SRT metadata but are not yet uploaded as a separate YouTube captions track.
 
-## Routes
-- `/login`: owner sign-in
-- `/dashboard`: server-protected owner workspace
-- The workbench has no AI provider connection or generation API route.
-
-## Local development
-Requires Node.js 22+:
-
-```bash
-npm install
-npm run dev
-```
-
-## Next
-1. Configure the private Supabase project only if its current free tier meets the zero-payment rule.
-2. Run the story workbench manually and review output quality.
-3. Add a fully free, no-billing execution path only after its current access limits and terms are verified.
-4. Implement server-only job dispatch only when a genuinely free execution environment is available.
-5. Add QA and exact-version approval actions before any publishing workflow.
-
-## YouTube private upload
-The owner review queue includes a separate **Upload privately to YouTube** action for an already-approved daily science video. The server checks the authenticated owner, approved job state, complete rendered MP4 and ready YouTube metadata package before uploading. Uploads are always created with YouTube privacy set to `private`; there is no public or scheduled-publish action.
-
-Configure these as server-side environment variables in the hosting provider (never prefix them with `NEXT_PUBLIC_`):
-- `YOUTUBE_CLIENT_ID`
-- `YOUTUBE_CLIENT_SECRET`
-- `YOUTUBE_REFRESH_TOKEN`
-
-The Google OAuth refresh token must be authorised for the `https://www.googleapis.com/auth/youtube.upload` scope and belong to the channel that should receive uploads. Enable YouTube Data API v3 in the associated Google Cloud project. The OAuth consent screen and test-user configuration must permit the channel owner to authorise the app. After adding or changing the variables, redeploy the dashboard. The readiness endpoint only reports whether all three values are present; it does not verify channel permissions until an upload is attempted.
-
-The upload endpoint uses YouTube's resumable upload flow, limits source MP4s to 50 MiB, and saves the returned video ID to the approved job. A failed request must be checked in YouTube Studio before retrying, to avoid duplicate uploads. Captions remain available as an SRT publishing asset in the dashboard; they are not yet inserted as a separate YouTube captions track.
+## Next implementation priorities
+1. Verify the current media pipeline end to end after the release dependencies are satisfied.
+2. Implement a reliable replenishment/next-video queue within existing quota caps, without creating duplicate daily jobs or exceeding provider limits.
+3. Complete owner-approved publishing integrations for Instagram and Facebook after the owner creates and connects the relevant accounts.
+4. Add learning-content workflows by reusing shared capabilities, not duplicating agents unnecessarily.
+5. Add commerce checkout and digital-product delivery only after validating a real offer and selecting a compliant payment provider.
