@@ -3,7 +3,7 @@ name: ExempliQ Cloud Video Renderer
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/15 * * * *"
 
 permissions:
   contents: read
@@ -24,14 +24,25 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Check queue without downloading the TTS model
+        id: queue
+        working-directory: ai-media-studio/cloud-render
+        env:
+          SUPABASE_URL: "https://itryyuzuvhxyntuxediu.supabase.co"
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OWNER_USER_ID: "678a6e15-a904-4df5-8988-16c06922e6d3"
+        run: node check-queue.mjs
       - name: Install free system rendering tools
+        if: steps.queue.outputs.pending == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-dejavu-core
       - name: Install open-source local TTS runtime
+        if: steps.queue.outputs.pending == 'true'
         working-directory: ai-media-studio/cloud-render
         run: npm install --no-audit --no-fund
       - name: Render and upload one queued video
+        if: steps.queue.outputs.pending == 'true'
         working-directory: ai-media-studio/cloud-render
         env:
           SUPABASE_URL: "https://itryyuzuvhxyntuxediu.supabase.co"
@@ -39,5 +50,4 @@ jobs:
           OWNER_USER_ID: "678a6e15-a904-4df5-8988-16c06922e6d3"
         run: |
           set -euo pipefail
-          test -n "${SUPABASE_SERVICE_ROLE_KEY:-}" || { echo "Missing SUPABASE_SERVICE_ROLE_KEY repository secret."; exit 1; }
           node render-video.mjs
