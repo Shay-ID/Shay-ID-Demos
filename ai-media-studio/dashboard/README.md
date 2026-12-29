@@ -46,7 +46,7 @@ Configure these as server-side environment variables in the hosting provider. Ne
 - YOUTUBE_CLIENT_SECRET
 - YOUTUBE_REFRESH_TOKEN
 
-The refresh token must have the https://www.googleapis.com/auth/youtube.upload scope and belong to the intended channel. Enable YouTube Data API v3 in the associated Google Cloud project. The upload route limits source MP4s to 50 MiB and creates Private videos only. Captions are prepared as SRT metadata but are not yet uploaded as a separate YouTube captions track.
+The refresh token must have the https://www.googleapis.com/auth/youtube.upload scope and belong to the intended channel. Enable YouTube Data API v3 in the associated Google Cloud project. The upload route limits source MP4s to 50 MiB and creates Private videos only. It atomically claims an approved job before starting, preventing simultaneous requests from creating duplicate uploads. If the media transfer has an uncertain outcome, ExempliQ locks further attempts and asks the owner to check YouTube Studio before retrying. Captions are prepared as SRT metadata but are not yet uploaded as a separate YouTube captions track.
 
 ## Next implementation priorities
 1. Verify the current media pipeline end to end after the release dependencies are satisfied.
