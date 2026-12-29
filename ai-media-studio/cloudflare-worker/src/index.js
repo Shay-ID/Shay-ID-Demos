@@ -88,11 +88,10 @@ async function enqueueDailySciencePipeline(env) {
   if (!env.SUPABASE_SERVICE_ROLE_KEY || !env.OWNER_USER_ID) return;
   const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY, "Content-Type": "application/json", Prefer: "return=representation" };
   const now = new Date();
-  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const lookbackStart = new Date(dayStart.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
   // Keep one production run moving at a time, but let tomorrow's draft start
   // while an earlier finished item waits for owner review or publishing.
-  const url = env.SUPABASE_URL + "/rest/v1/jobs?select=id,payload,status,created_at&owner_id=eq." + encodeURIComponent(env.OWNER_USER_ID) + "&created_at=gte." + encodeURIComponent(lookbackStart) + "&order=created_at.desc&limit=200";
+  // Include the full owner queue so a long quota pause cannot age out of the guard.
+  const url = env.SUPABASE_URL + "/rest/v1/jobs?select=id,payload,status,created_at&owner_id=eq." + encodeURIComponent(env.OWNER_USER_ID) + "&order=created_at.desc&limit=1000";
   const response = await fetch(url, { headers });
   if (!response.ok) throw new Error("Could not check recent science pipeline jobs: " + response.status);
   const jobs = await response.json();
