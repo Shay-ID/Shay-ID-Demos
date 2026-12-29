@@ -163,6 +163,111 @@ function parseScenePack(raw) {
   });
 }
 
+class ExternalImagePendingError extends Error {
+  constructor(requestId, resetAt) {
+    super("AI Horde is still generating the fallback image. The job will resume automatically.");
+    this.name = "ExternalImagePendingError";
+    this.requestId = requestId;
+    this.resetAt = resetAt;
+  }
+}
+
+async function saveVisualCheckpoint(env, job, headers, result) {
+  const response = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
+    method: "PATCH", headers,
+    body: JSON.stringify({ result, updated_at: new Date().toISOString() })
+  });
+  if (!response.ok) throw new Error("Could not checkpoint the visual fallback request: " + response.status);
+  job.result = result;
+}
+
+async function fetchHordeFallback(scene, env, job, headers, index) {
+  const pendingMap = { ...(job.result?.horde_pending || {}) };
+  let pending = pendingMap[String(index)];
+  const apiBase = "https://aihorde.net/api/v2";
+  const hordeHeaders = {
+    apikey: "0000000000",
+    "Client-Agent": "ExempliQ:1.0:https://github.com/Shay-ID/Shay-ID-Demos",
+    "Content-Type": "application/json",
+    Accept: "application/json"
+  };
+
+  if (!pending) {
+    await reserveDailyQuota(env, headers, "ai_horde_image_requests", 1, 8);
+    const submit = await fetch(apiBase + "/generate/async", {
+      method: "POST",
+      headers: hordeHeaders,
+      body: JSON.stringify({
+        prompt: scene.image_prompt + " Portrait-oriented 9:16 science documentary visual, no text, typography, logo or watermark.",
+        params: { width: 512, height: 768, steps: 4, n: 1, cfg_scale: 7, sampler_name: "k_euler" },
+        models: ["FLUX.1-Schnell fp8 (Compact)"],
+        nsfw: false,
+        censor_nsfw: true,
+        shared: true,
+        slow_workers: true,
+        allow_downgrade: true
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!submit.ok) throw new Error("AI Horde did not accept the image request: " + submit.status);
+    const accepted = await submit.json();
+    if (!accepted?.id) throw new Error("AI Horde returned no request identifier.");
+    pending = { id: accepted.id, submitted_at: new Date().toISOString() };
+    pendingMap[String(index)] = pending;
+    await saveVisualCheckpoint(env, job, headers, { ...(job.result || {}), horde_pending: pendingMap });
+    throw new ExternalImagePendingError(pending.id, new Date(Date.now() + 60000).toISOString());
+  }
+
+  const ageMs = Date.now() - Date.parse(pending.submitted_at || 0);
+  if (!Number.isFinite(ageMs) || ageMs > 8 * 60 * 1000) {
+    await fetch(apiBase + "/generate/status/" + encodeURIComponent(pending.id), { method: "DELETE", headers: hordeHeaders });
+    delete pendingMap[String(index)];
+    await saveVisualCheckpoint(env, job, headers, { ...(job.result || {}), horde_pending: pendingMap });
+    return null;
+  }
+
+  const check = await fetch(apiBase + "/generate/check/" + encodeURIComponent(pending.id), {
+    headers: { apikey: "0000000000", "Client-Agent": hordeHeaders["Client-Agent"], Accept: "application/json" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!check.ok) throw new ExternalImagePendingError(pending.id, new Date(Date.now() + 60000).toISOString());
+  const progress = await check.json();
+  if (progress.faulted || progress.is_possible === false) {
+    await fetch(apiBase + "/generate/status/" + encodeURIComponent(pending.id), { method: "DELETE", headers: hordeHeaders });
+    delete pendingMap[String(index)];
+    await saveVisualCheckpoint(env, job, headers, { ...(job.result || {}), horde_pending: pendingMap });
+    return null;
+  }
+  if (progress.done !== true) throw new ExternalImagePendingError(pending.id, new Date(Date.now() + 60000).toISOString());
+
+  const status = await fetch(apiBase + "/generate/status/" + encodeURIComponent(pending.id), {
+    headers: { apikey: "0000000000", "Client-Agent": hordeHeaders["Client-Agent"], Accept: "application/json" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!status.ok) throw new Error("AI Horde completed but the result could not be retrieved: " + status.status);
+  const result = await status.json();
+  const generation = (result.generations || []).find(item => item.state === "ok" && item.img) || (result.generations || []).find(item => item.img);
+  if (!generation?.img) return null;
+  const image = await fetch(generation.img, { headers: { Accept: "image/*" }, signal: AbortSignal.timeout(15000) });
+  if (!image.ok) throw new Error("Could not download the AI Horde image result.");
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  if (!bytes.byteLength || bytes.byteLength > 10 * 1024 * 1024) throw new Error("AI Horde image exceeded the 10 MiB limit.");
+  delete pendingMap[String(index)];
+  await saveVisualCheckpoint(env, job, headers, { ...(job.result || {}), horde_pending: pendingMap });
+  return {
+    bytes,
+    contentType: image.headers.get("content-type")?.split(";")[0] || "image/png",
+    source: {
+      type: "generated",
+      provider: "AI Horde volunteer network",
+      model: generation.model || "FLUX.1-Schnell fp8 (Compact)",
+      model_license: "Apache-2.0",
+      model_license_url: "https://www.apache.org/licenses/LICENSE-2.0",
+      service_note: "Volunteer-hosted generation; free anonymous queue with variable availability."
+    }
+  };
+}
+
 async function fetchCommonsFallback(scene, env, headers, index) {
   await reserveDailyQuota(env, headers, "wikimedia_commons_image_searches", 1, 8);
   const terms = (scene.title + " " + scene.image_prompt).replace(/[^a-z0-9 ]/gi, " ").split(/\s+/).filter(word => word.length > 3).slice(0, 12).join(" ");
@@ -211,13 +316,23 @@ async function generateVisualAssets(env, job, rawScenePack, headers) {
       const binary = atob(imageResult.image);
       bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
       visualSource = { provider: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell", type: "generated" };
-    } catch (error) {
-      if (error instanceof QuotaGuardUnavailableError) throw error;
-      console.warn("Primary image generation unavailable; trying Wikimedia Commons fallback for scene " + (index + 1) + ".");
-      const fallback = await fetchCommonsFallback(scene, env, headers, index);
-      bytes = fallback.bytes;
-      contentType = fallback.contentType;
-      visualSource = { type: "licensed_source", ...fallback.source };
+    } catch (primaryError) {
+      if (primaryError instanceof QuotaGuardUnavailableError) throw primaryError;
+      console.warn("Primary image generation unavailable; trying free AI Horde generation for scene " + (index + 1) + ".");
+      try {
+        const horde = await fetchHordeFallback(scene, env, job, headers, index);
+        if (!horde) throw new Error("AI Horde has no suitable worker available.");
+        bytes = horde.bytes;
+        contentType = horde.contentType;
+        visualSource = horde.source;
+      } catch (hordeError) {
+        if (hordeError instanceof QuotaGuardUnavailableError || hordeError instanceof ExternalImagePendingError) throw hordeError;
+        console.warn("AI Horde fallback unavailable; trying openly licensed Wikimedia Commons imagery for scene " + (index + 1) + ".");
+        const fallback = await fetchCommonsFallback(scene, env, headers, index);
+        bytes = fallback.bytes;
+        contentType = fallback.contentType;
+        visualSource = { type: "licensed_source", ...fallback.source };
+      }
     }
     await reserveDailyQuota(env, headers, "supabase_storage_bytes_daily", bytes.byteLength, 50 * 1024 * 1024);
     await reserveDailyQuota(env, headers, "supabase_storage_bytes_monthly", bytes.byteLength, 500 * 1024 * 1024, "month");
@@ -432,7 +547,7 @@ async function processQueuedJob(env) {
     console.error('Background job failed:', error?.message || String(error));
     if (job?.id) {
       try {
-        if (error instanceof QuotaLimitError || error instanceof QuotaGuardUnavailableError) await pauseJobForQuota(env, headers, job, error);
+        if (error instanceof QuotaLimitError || error instanceof QuotaGuardUnavailableError || error instanceof ExternalImagePendingError) await pauseJobForQuota(env, headers, job, error);
         else await fetch(env.SUPABASE_URL + '/rest/v1/jobs?id=eq.' + job.id, { method: 'PATCH', headers, body: JSON.stringify({ status: 'failed', error_message: 'Background agent failed. Check Worker logs before retrying.', finished_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
       } catch (ignored) {}
     }
