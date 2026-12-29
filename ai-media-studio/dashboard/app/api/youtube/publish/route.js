@@ -51,7 +51,28 @@ export async function POST(request) {
     return NextResponse.json({ error: "The approved item is missing a complete YouTube package or rendered MP4." }, { status: 409 });
   }
   if (result.youtube?.video_id) return NextResponse.json({ error: "This item has already been uploaded to YouTube.", video_id: result.youtube.video_id }, { status: 409 });
+  if (["uploading", "upload_unknown"].includes(result.youtube?.upload_state)) {
+    return NextResponse.json({ error: result.youtube.upload_state === "uploading"
+      ? "An upload is already in progress. Wait for it to finish before trying again."
+      : "The previous upload outcome is uncertain. Check YouTube Studio before retrying to avoid a duplicate video." }, { status: 409 });
+  }
 
+  // Atomically claim this job before contacting Google. The JSON-path filters
+  // ensure two simultaneous requests cannot both start a YouTube upload.
+  const claimResult = {
+    ...result,
+    youtube: { upload_state: "uploading", upload_started_at: new Date().toISOString() }
+  };
+  const { data: claimed, error: claimError } = await supabase.from("jobs")
+    .update({ result: claimResult, updated_at: new Date().toISOString() })
+    .eq("id", job.id).eq("owner_id", ownerId).eq("status", "approved")
+    .is("result->youtube->>video_id", null)
+    .is("result->youtube->>upload_state", null)
+    .select("id").maybeSingle();
+  if (claimError) return NextResponse.json({ error: "Could not safely reserve this upload. No YouTube upload was started." }, { status: 500 });
+  if (!claimed) return NextResponse.json({ error: "Another upload request has claimed this item, or it already has an upload record. Refresh the dashboard and check YouTube Studio." }, { status: 409 });
+
+  let uploadAttempted = false;
   try {
     const accessToken = await getAccessToken();
     const mediaResponse = await fetch(result.video_url, { cache: "no-store" });
@@ -85,6 +106,7 @@ export async function POST(request) {
     const uploadUrl = initiate.headers.get("location");
     if (!uploadUrl || !uploadUrl.startsWith("https://www.googleapis.com/")) throw new Error("YouTube returned an invalid upload session URL.");
 
+    uploadAttempted = true;
     const uploaded = await fetch(uploadUrl, {
       method: "PUT",
       headers: { Authorization: "Bearer " + accessToken, "Content-Type": "video/mp4", "Content-Length": String(videoBytes.byteLength) },
@@ -96,12 +118,30 @@ export async function POST(request) {
     if (!youtube.id) throw new Error("YouTube did not return a video ID. Check YouTube Studio before retrying.");
 
     const { error: saveError } = await supabase.from("jobs").update({
-      result: { ...result, youtube: { video_id: youtube.id, url: "https://www.youtube.com/watch?v=" + youtube.id, privacy_status: "private", uploaded_at: new Date().toISOString() } },
+      result: { ...result, youtube: { upload_state: "uploaded", video_id: youtube.id, url: "https://www.youtube.com/watch?v=" + youtube.id, privacy_status: "private", uploaded_at: new Date().toISOString() } },
       updated_at: new Date().toISOString()
-    }).eq("id", job.id).eq("owner_id", ownerId).eq("status", "approved");
+    }).eq("id", job.id).eq("owner_id", ownerId).eq("status", "approved")
+      .eq("result->youtube->>upload_state", "uploading");
     if (saveError) return NextResponse.json({ error: "Upload completed, but ExempliQ could not save the YouTube video ID. Check YouTube Studio before retrying.", video_id: youtube.id }, { status: 502 });
     return NextResponse.json({ uploaded: true, privacy_status: "private", video_id: youtube.id, url: "https://www.youtube.com/watch?v=" + youtube.id });
   } catch (error) {
+    if (uploadAttempted) {
+      // Once the media PUT has been attempted, a network failure may hide a
+      // successful upload. Keep the claim locked until the owner checks Studio.
+      await supabase.from("jobs").update({
+        result: { ...claimResult, youtube: { ...claimResult.youtube, upload_state: "upload_unknown", last_error: error.message || "Upload outcome uncertain." } },
+        updated_at: new Date().toISOString()
+      }).eq("id", job.id).eq("owner_id", ownerId).eq("status", "approved")
+        .eq("result->youtube->>upload_state", "uploading");
+    } else {
+      // OAuth/download/session-initiation failures are known to occur before
+      // the video bytes are sent, so the owner can safely retry.
+      await supabase.from("jobs").update({
+        result,
+        updated_at: new Date().toISOString()
+      }).eq("id", job.id).eq("owner_id", ownerId).eq("status", "approved")
+        .eq("result->youtube->>upload_state", "uploading");
+    }
     return NextResponse.json({ error: error.message || "YouTube upload failed." }, { status: 502 });
   }
 }
