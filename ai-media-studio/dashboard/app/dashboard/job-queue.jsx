@@ -77,6 +77,18 @@ export default function JobQueue() {
                 {Array.isArray(job.result?.assets) && job.result.assets.length > 0 && <div className="visual-asset-grid">{job.result.assets.map((asset, index) => <figure className="visual-asset" key={asset.storage_path || index}><img src={asset.preview_url} alt={asset.title || `Generated scene ${index + 1}`} loading="lazy" /><figcaption><strong>{asset.title || `Scene ${index + 1}`}</strong>{asset.narration && <span>{asset.narration}</span>}{asset.visual_source?.type === "licensed_source" && <span className="visual-source-note">Openly licensed · {asset.visual_source.provider} · <a href={asset.visual_source.license_url} target="_blank" rel="noreferrer">{asset.visual_source.license}</a> · Artist: {asset.visual_source.artist || "Not listed"} · <a href={asset.visual_source.source_page} target="_blank" rel="noreferrer">Source and attribution</a></span>}{asset.visual_source?.type === "generated" && <span className="visual-source-note">AI-generated · {asset.visual_source.provider}{asset.visual_source.model && " · " + asset.visual_source.model}{asset.visual_source.model_license && <> · <a href={asset.visual_source.model_license_url} target="_blank" rel="noreferrer">{asset.visual_source.model_license}</a></>}</span>}</figcaption></figure>)}</div>}
                 {job.result?.video_render_status && job.result.video_render_status !== "ready" && <span className="pipeline-progress">Cloud video render · {String(job.result.video_render_status).replaceAll("_", " ")}{job.result.video_render_error ? " · " + job.result.video_render_error : ""}</span>}
                 {job.result?.video_url && <video controls preload="metadata" style={{ width: "min(100%, 320px)", marginTop: 10, borderRadius: 8 }} src={job.result.video_url}>Video preview</video>}
+                {job.result?.publishing_package && <details className="job-result" open={job.result.publishing_package.status === "ready"}>
+                  <summary>YouTube publishing package · {job.result.publishing_package.status === "ready" ? "Ready for setup" : "Needs metadata repair"}</summary>
+                  {job.result.publishing_package.status === "ready" ? <>
+                    <p><strong>{job.result.publishing_package.title}</strong></p>
+                    <p>{job.result.publishing_package.description}</p>
+                    <p><strong>Tags:</strong> {job.result.publishing_package.tags.join(", ")}</p>
+                    <p><strong>Hashtags:</strong> {job.result.publishing_package.hashtags.map(tag => "#" + tag).join(" ")}</p>
+                    <p><strong>Thumbnail:</strong> {job.result.publishing_package.thumbnail_concept}</p>
+                    <p><strong>Default privacy:</strong> Private · Owner approval required · Upload not connected</p>
+                    <details><summary>Captions (SRT)</summary><pre>{job.result.publishing_package.captions_srt}</pre></details>
+                  </> : <p>{job.result.publishing_package.reason || "The publishing metadata is incomplete."}</p>}
+                </details>}
                 {job.payload?.pipeline?.id === "daily_science_video" && job.result?.pipeline?.qa_gate === "PASS" && Array.isArray(job.result?.assets) && job.result.assets.length >= 4 && job.result.assets.length <= 8 && job.result?.video_render_status === "failed" && <LocalVideoRenderer jobId={job.id} assets={job.result.assets} />}
                 {job.result?.output && <details className="job-result"><summary>View agent report</summary><pre>{job.result.output}</pre></details>}
                 {job.error_message && <span className="job-error">{job.error_message}</span>}
