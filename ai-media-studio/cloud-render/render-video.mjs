@@ -22,7 +22,7 @@ async function reserve(service, units, limit, period = "day") {
     method: "POST", headers,
     body: JSON.stringify({ p_service: service, p_units: Math.ceil(units), p_daily_limit: limit, p_period: period })
   });
-  if (!response.ok) throw new Error("Quota ledger unavailable for " + service + ": " + response.status);
+  if (!response.ok) {\n    const now = new Date();\n    const resetAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();\n    throw new QuotaError(service + " ledger unavailable (" + response.status + ")", resetAt);\n  }
   const payload = await response.json();
   const row = Array.isArray(payload) ? payload[0] : payload;
   if (!row || row.allowed !== true) throw new QuotaError(service, row?.resets_at || new Date(Date.now() + 86400000).toISOString());
