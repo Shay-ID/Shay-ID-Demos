@@ -113,7 +113,8 @@ async function run() {
     const state = result.video_render_status;
     if (!state || state === "queued") return true;
     if (state === "quota_paused") return !result.video_render_resets_at || Date.parse(result.video_render_resets_at) <= now;
-    if (state === "failed") return (result.video_render_attempts || 0) < 2 && (!result.video_render_retry_at || Date.parse(result.video_render_retry_at) <= now);\n    if (state === "rendering") return (result.video_render_attempts || 0) < 2 && Date.parse(result.video_render_started_at || 0) < now - 45 * 60 * 1000;
+    if (state === "failed") return (result.video_render_attempts || 0) < 2 && (!result.video_render_retry_at || Date.parse(result.video_render_retry_at) <= now);
+    if (state === "rendering") return (result.video_render_attempts || 0) < 2 && Date.parse(result.video_render_started_at || 0) < now - 45 * 60 * 1000;
     return false;
   });
   if (!job) { console.log("No completed visual package is waiting for cloud rendering."); return; }
