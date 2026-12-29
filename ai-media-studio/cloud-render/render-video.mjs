@@ -140,6 +140,7 @@ async function run() {
       const imagePath = join(work, "scene-" + index + ".jpg");
       const audioPath = join(work, "scene-" + index + ".wav");
       const subtitlePath = join(work, "scene-" + index + ".srt");
+      const titlePath = join(work, "scene-" + index + "-title.txt");
       const segmentPath = join(work, "segment-" + index + ".mp4");
       await downloadImage(asset, imagePath);
       const audio = await model.generate(String(asset.narration).trim(), { voice: "af_heart" });
@@ -149,7 +150,8 @@ async function run() {
       if (!Number.isFinite(duration) || duration <= 0 || duration > 90) throw new Error("Invalid narration duration for scene " + (index + 1) + ".");
       const caption = wrap(asset.narration, 42).join("\n").replace(/-->/g, "→");
       await writeFile(subtitlePath, "1\n" + stamp(0) + " --> " + stamp(duration) + "\n" + caption + "\n\n", "utf8");
-      const vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,zoompan=z='min(zoom+0.00035,1.06)':d=1:s=720x1280:fps=24,subtitles='" + subtitlePath + "':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,MarginV=120'";
+      await writeFile(titlePath, String(asset.title || "The science behind the story").replace(/[\r\n]/g, " ").slice(0, 100), "utf8");
+      const vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,zoompan=z='min(zoom+0.00035,1.06)':d=1:s=720x1280:fps=24,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='EXEMPLIQ / SCIENCE':fontcolor=white:fontsize=21:x=48:y=54:box=1:boxcolor=black@0.45:boxborderw=10,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile='" + titlePath + "':fontcolor=white:fontsize=34:x=48:y=105:box=1:boxcolor=black@0.35:boxborderw=10,subtitles='" + subtitlePath + "':force_style='FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H80000000,BorderStyle=3,Outline=1,Shadow=0,MarginV=120'";
       await exec("ffmpeg", ["-y", "-loop", "1", "-framerate", "24", "-i", imagePath, "-i", audioPath, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-pix_fmt", "yuv420p", "-r", "24", "-c:a", "aac", "-b:a", "128k", "-shortest", "-t", String(duration), "-movflags", "+faststart", segmentPath], { maxBuffer: 8 * 1024 * 1024 });
       segments.push(segmentPath);
       totalDuration += duration;
