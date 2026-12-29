@@ -34,6 +34,30 @@ The Worker fails closed if this ledger or its RPC is unavailable. It will pause 
 
 These are application-level ceilings, not a live reading of total account usage. Keep the Cloudflare Workers Free plan if you require Cloudflare's account-level hard stop instead of paid-plan overage, and review the Supabase organization plan/usage separately. The storage ceiling reserves headroom for other project assets; it does not meter downloads/egress.
 
+## Deployment credentials checklist
+
+Keep these values in their respective secret stores. Do not commit them to the repository or paste them into chat.
+
+### GitHub Actions repository secrets
+- `SUPABASE_SERVICE_ROLE_KEY`: Supabase service-role key for the intended project.
+- `OWNER_USER_ID`: the owner Auth user UUID used to scope the queue.
+- `CLOUDFLARE_WORKERS_DEPLOY_TOKEN`: Cloudflare API token with permission to deploy the Worker and manage its secrets.
+- `CLOUDFLARE_ACCOUNT_ID`: Cloudflare account identifier.
+
+The Cloudflare deploy workflow validates all four values before deployment. It installs `SUPABASE_SERVICE_ROLE_KEY` and `OWNER_USER_ID` as encrypted Worker secrets. The cloud renderer requires the first two GitHub secrets.
+
+### Netlify dashboard environment
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `OWNER_USER_ID`
+
+Optional YouTube private upload:
+- `YOUTUBE_CLIENT_ID`
+- `YOUTUBE_CLIENT_SECRET`
+- `YOUTUBE_REFRESH_TOKEN`
+
+The YouTube credentials must be server-side variables without a `NEXT_PUBLIC_` prefix. Upload is owner-triggered and Private only.
+
 ## Cloud video rendering
 
 The public-repository workflow `.github/workflows/exempliq-cloud-video-render.yml` uses standard GitHub-hosted Ubuntu runners, open-source Kokoro ONNX speech synthesis and FFmpeg to create an MP4 away from the owner's laptop. Standard GitHub-hosted runners are free for public repositories; do not switch this workflow to a larger runner. The workflow is scheduled every 15 minutes and processes at most one waiting video per run.
