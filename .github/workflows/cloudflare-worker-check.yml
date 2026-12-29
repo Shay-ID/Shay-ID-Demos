@@ -11,7 +11,7 @@ on:
       - ".github/workflows/cloudflare-worker-check.yml"
 
 jobs:
-  syntax:
+  syntax-and-scheduler-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,3 +21,6 @@ jobs:
       - name: Validate Worker JavaScript syntax
         working-directory: ai-media-studio/cloudflare-worker
         run: node --check src/index.js
+      - name: Test daily pipeline scheduler
+        working-directory: ai-media-studio/cloudflare-worker
+        run: node --test test/scheduler.test.mjs
