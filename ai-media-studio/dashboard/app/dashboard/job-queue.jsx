@@ -101,7 +101,11 @@ export default function JobQueue() {
                 {job.status === "approved" && job.payload?.pipeline?.id === "daily_science_video" && job.result?.publishing_package?.status === "ready" && <div className="approval-control">
                   {job.result?.youtube?.video_id
                     ? <span className="pipeline-progress">Uploaded privately · <a href={job.result.youtube.url} target="_blank" rel="noreferrer">Open YouTube video</a></span>
-                    : <><button type="button" onClick={() => uploadToYouTube(job)} disabled={busyId === job.id || !youtubeConfigured}>{busyId === job.id ? "Uploading…" : "Upload privately to YouTube"}</button><span className="pipeline-progress">{youtubeConfigured ? "Uploads as Private. Public release is not enabled." : "YouTube OAuth credentials are not configured in the hosting environment."}</span></>}
+                    : job.result?.youtube?.upload_state === "uploading"
+                      ? <span className="pipeline-progress">YouTube upload in progress. Do not retry.</span>
+                      : job.result?.youtube?.upload_state === "upload_unknown"
+                        ? <span className="job-error">Upload outcome needs checking. Open YouTube Studio before attempting another upload, to prevent duplicates.</span>
+                        : <><button type="button" onClick={() => uploadToYouTube(job)} disabled={busyId === job.id || !youtubeConfigured}>{busyId === job.id ? "Uploading…" : "Upload privately to YouTube"}</button><span className="pipeline-progress">{youtubeConfigured ? "Uploads as Private. Public release is not enabled." : "YouTube OAuth credentials are not configured in the hosting environment."}</span></>}
                 </div>}
                 {job.result?.publishing_package && <details className="job-result" open={job.result.publishing_package.status === "ready"}>
                   <summary>YouTube publishing package · {job.result.publishing_package.status === "ready" ? "Ready for setup" : "Needs metadata repair"}</summary>
