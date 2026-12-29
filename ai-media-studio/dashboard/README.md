@@ -24,7 +24,7 @@ ExempliQ makes content meaningful. This private dashboard is the owner control r
 - An owner-triggered YouTube upload route exists. It requires server-side OAuth configuration and has not been verified against a live channel in this repository state. Uploads are forced to Private.
 - Instagram and Facebook publishing integrations are not implemented.
 - Payment collection, storefront and automated product delivery are not implemented.
-- A continuous next-video queue that guarantees the next video is already in production while the current video is being published is not yet implemented or verified.
+- The daily scheduler checks the prior seven days of science-video jobs, keeps at most one queued/running production pipeline moving at a time, and starts one new pipeline per UTC day. A completed item awaiting owner review or publishing does not block the next day's production. This is a daily replenishment queue, not a guarantee of an immediately pre-rendered video at every moment.
 
 ## Important release boundaries
 The latest code is on the feature branch and PR #12. CI checks passing do not establish that production deployment, database migration, Worker execution, cloud rendering or platform publishing are live. Verify each integration in its actual environment before describing it as operational.
