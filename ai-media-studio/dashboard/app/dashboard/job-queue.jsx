@@ -1,64 +1,147 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import LocalVideoRenderer from "./local-video-renderer";
 
-const choices = [
-  { value: "media_trend_intelligence", label: "Trending media research", capability: "trend_research" },
-  { value: "product_opportunity_intelligence", label: "Digital product opportunity research", capability: "product_opportunity_research" },
-  { value: "product_promo_creative", label: "Product promotion concept", capability: "product_promo_concept" }
-];
+async function readResponse(response) {
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || `Request failed (HTTP ${response.status}).`);
+  return result;
+}
 
 export default function JobQueue() {
-  const [agent, setAgent] = useState(choices[0].value);
-  const [objective, setObjective] = useState("");
   const [jobs, setJobs] = useState([]);
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState("");
+  const [youtubeConfigured, setYoutubeConfigured] = useState(false);
 
-  async function loadJobs() {
-    const response = await fetch("/api/jobs", { cache: "no-store" });
-    if (response.ok) {
-      const result = await response.json();
-      setJobs(result.jobs ?? []);
-    }
-  }
+  const loadJobs = useCallback(async () => {
+    const response = await fetch("/api/jobs", { cache: "no-store", headers: { Accept: "application/json" } });
+    const result = await readResponse(response);
+    setJobs(result.jobs ?? []);
+  }, []);
 
-  useEffect(() => { loadJobs().catch(() => {}); }, []);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/youtube/status", { cache: "no-store" }).then(readResponse).then(result => { if (active) setYoutubeConfigured(result.configured === true); }).catch(() => { if (active) setYoutubeConfigured(false); });
+    const refresh = async () => {
+      try {
+        const response = await fetch("/api/jobs", { cache: "no-store", headers: { Accept: "application/json" } });
+        const result = await readResponse(response);
+        if (active) { setJobs(result.jobs ?? []); setMessage(""); }
+      } catch (error) {
+        if (active) setMessage(`Production activity unavailable: ${error.message}`);
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
-  async function enqueue(event) {
-    event.preventDefault();
-    setBusy(true);
+  async function uploadToYouTube(job) {
+    setBusyId(job.id);
     setMessage("");
-    const selected = choices.find((item) => item.value === agent);
     try {
-      const response = await fetch("/api/jobs", {
+      const response = await fetch("/api/youtube/publish", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agent_id: agent, capability: selected.capability, objective })
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ job_id: job.id })
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not queue this job.");
-      setObjective("");
-      setMessage("Job added. It will wait here until the hosted runner is connected.");
+      const result = await readResponse(response);
+      setMessage(`Uploaded privately to YouTube: ${result.url}`);
       await loadJobs();
     } catch (error) {
-      setMessage(error.message);
+      setMessage(error.message || "YouTube upload failed.");
     } finally {
-      setBusy(false);
+      setBusyId("");
     }
   }
 
+  async function approve(job) {
+    setBusyId(job.id);
+    setMessage("");
+    try {
+      const response = await fetch("/api/jobs", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ job_id: job.id, action: "approve" })
+      });
+      await readResponse(response);
+      setMessage("Owner approval recorded. Publishing is a separate action; no platform post has been made yet.");
+      await loadJobs();
+    } catch (error) {
+      setMessage(error.message || "Approval could not be recorded.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  const review = jobs.filter(job => job.status === "needs_review");
+  const active = jobs.filter(job => ["queued", "running"].includes(job.status));
   return (
-    <section className="panel queue-panel" id="job-queue">
-      <div className="panel-heading"><div><span className="eyebrow">ORCHESTRATOR</span><h2>Job queue</h2></div><span className="count neutral">{jobs.length} recent</span></div>
-      <form className="queue-form" onSubmit={enqueue}>
-        <label>Workflow<select value={agent} onChange={(event) => setAgent(event.target.value)}>{choices.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}</select></label>
-        <label>What should this agent investigate?<textarea value={objective} onChange={(event) => setObjective(event.target.value)} minLength={12} maxLength={2000} required placeholder="Describe the research or creative brief. Be specific about the audience, outcome and constraints." /></label>
-        <button type="submit" disabled={busy || objective.trim().length < 12}>{busy ? "Adding…" : "Add to queue"}</button>
-      </form>
+    <section className="panel queue-panel" id="approvals">
+      <div className="panel-heading">
+        <div><span className="eyebrow">OWNER CONTROL</span><h2>Approval centre</h2></div>
+        <span className="count neutral">{review.length} awaiting review</span>
+      </div>
       {message && <p className="queue-message" role="status">{message}</p>}
-      <div className="queue-list">{jobs.length === 0 ? <p className="empty-queue">No jobs yet. Once Supabase is connected, queued briefs will appear here.</p> : jobs.slice(0,5).map((job) => <div className="queue-item" key={job.id}><div><strong>{job.capability.replaceAll("_"," ")}</strong><span>{job.objective}</span></div><em>{job.status}</em></div>)}</div>
-      <p className="panel-note">Queue storage only. No AI execution or scheduled runner is connected yet.</p>
+      {active.length > 0 && <p className="workbench-intro">{active.length} task(s) are queued or running. The dashboard refreshes automatically.</p>}
+      <div className="queue-list">
+        {jobs.length === 0
+          ? <p className="empty-queue">No production items have arrived yet.</p>
+          : jobs.slice(0, 20).map(job => (
+            <article className="queue-item" key={job.id}>
+              <div className="queue-item-copy">
+                <strong>{String(job.capability || "Production task").replaceAll("_", " ")}</strong>
+                {job.payload?.pipeline?.id === "daily_science_video" && <span className="pipeline-progress">Science media pipeline · {job.status === "needs_review" ? (job.result?.pipeline?.visual_assets_generated ? `QA passed · ${job.result?.assets?.length || 0} scene visuals · ${job.result?.video_render_status === "ready" ? "MP4 ready" : "video " + (job.result?.video_render_status || "queued")}` : job.result?.pipeline?.qa_gate === "REVISE_OR_UNCLEAR" ? "QA hold · owner review required" : "Ready for owner review") : `Stage ${(job.payload.pipeline.stage_index ?? 0) + 1} of 4`}</span>}
+                <span>{job.objective}</span>
+                {Array.isArray(job.result?.assets) && job.result.assets.length > 0 && <div className="visual-asset-grid">{job.result.assets.map((asset, index) => <figure className="visual-asset" key={asset.storage_path || index}><img src={asset.preview_url} alt={asset.title || `Generated scene ${index + 1}`} loading="lazy" /><figcaption><strong>{asset.title || `Scene ${index + 1}`}</strong>{asset.narration && <span>{asset.narration}</span>}{asset.visual_source?.type === "licensed_source" && <span className="visual-source-note">Openly licensed · {asset.visual_source.provider} · <a href={asset.visual_source.license_url} target="_blank" rel="noreferrer">{asset.visual_source.license}</a> · Artist: {asset.visual_source.artist || "Not listed"} · <a href={asset.visual_source.source_page} target="_blank" rel="noreferrer">Source and attribution</a></span>}{asset.visual_source?.type === "generated" && <span className="visual-source-note">AI-generated · {asset.visual_source.provider}{asset.visual_source.model && " · " + asset.visual_source.model}{asset.visual_source.model_license && <> · <a href={asset.visual_source.model_license_url} target="_blank" rel="noreferrer">{asset.visual_source.model_license}</a></>}</span>}</figcaption></figure>)}</div>}
+                {job.result?.video_render_status && job.result.video_render_status !== "ready" && <span className="pipeline-progress">Cloud video render · {String(job.result.video_render_status).replaceAll("_", " ")}{job.result.video_render_error ? " · " + job.result.video_render_error : ""}</span>}
+                {job.result?.video_url && <video controls preload="metadata" style={{ width: "min(100%, 320px)", marginTop: 10, borderRadius: 8 }} src={job.result.video_url}>Video preview</video>}
+                {job.status === "approved" && job.payload?.pipeline?.id === "daily_science_video" && job.result?.publishing_package?.status === "ready" && <div className="approval-control">
+                  {job.result?.youtube?.video_id
+                    ? <span className="pipeline-progress">Uploaded privately · <a href={job.result.youtube.url} target="_blank" rel="noreferrer">Open YouTube video</a></span>
+                    : job.result?.youtube?.upload_state === "uploading"
+                      ? <span className="pipeline-progress">YouTube upload in progress. Do not retry.</span>
+                      : job.result?.youtube?.upload_state === "upload_unknown"
+                        ? <span className="job-error">Upload outcome needs checking. Open YouTube Studio before attempting another upload, to prevent duplicates.</span>
+                        : <><button type="button" onClick={() => uploadToYouTube(job)} disabled={busyId === job.id || !youtubeConfigured}>{busyId === job.id ? "Uploading…" : "Upload privately to YouTube"}</button><span className="pipeline-progress">{youtubeConfigured ? "Uploads as Private. Public release is not enabled." : "YouTube OAuth credentials are not configured in the hosting environment."}</span></>}
+                </div>}
+                {job.result?.publishing_package && <details className="job-result" open={job.result.publishing_package.status === "ready"}>
+                  <summary>YouTube publishing package · {job.result.publishing_package.status === "ready" ? "Ready for setup" : "Needs metadata repair"}</summary>
+                  {job.result.publishing_package.status === "ready" ? <>
+                    <p><strong>{job.result.publishing_package.title}</strong></p>
+                    <p>{job.result.publishing_package.description}</p>
+                    <p><strong>Tags:</strong> {job.result.publishing_package.tags.join(", ")}</p>
+                    <p><strong>Hashtags:</strong> {job.result.publishing_package.hashtags.map(tag => "#" + tag).join(" ")}</p>
+                    <p><strong>Thumbnail:</strong> {job.result.publishing_package.thumbnail_concept}</p>
+                    <p><strong>Default privacy:</strong> Private · Owner approval required · upload action required</p>
+                    <details><summary>Captions (SRT)</summary><pre>{job.result.publishing_package.captions_srt}</pre></details>
+                  </> : <p>{job.result.publishing_package.reason || "The publishing metadata is incomplete."}</p>}
+                </details>}
+                {job.payload?.pipeline?.id === "daily_science_video" && job.result?.pipeline?.qa_gate === "PASS" && Array.isArray(job.result?.assets) && job.result.assets.length >= 4 && job.result.assets.length <= 8 && job.result?.video_render_status === "failed" && <LocalVideoRenderer jobId={job.id} assets={job.result.assets} />}
+                {job.result?.output && <details className="job-result"><summary>View production report</summary><pre>{job.result.output}</pre></details>}
+                {job.error_message && <span className="job-error">{job.error_message}</span>}
+                {job.status === "queued" && job.scheduled_at && new Date(job.scheduled_at) > new Date() && <span className="pipeline-progress">{job.error_message?.includes("AI Horde") ? "Waiting for free AI Horde image generation" : "Paused by service quota"} · resumes {new Date(job.scheduled_at).toLocaleString()}</span>}
+                {job.status === "needs_review" && (() => {
+                  const isDailyVideo = job.payload?.pipeline?.id === "daily_science_video";
+                  const qaPassed = job.result?.pipeline?.qa_gate === "PASS";
+                  const expectedScenes = job.result?.pipeline?.scene_count || job.result?.visual_asset_metadata?.scene_count || 0;
+                  const visualsReady = job.result?.pipeline?.visual_assets_generated === true && expectedScenes >= 4 && expectedScenes <= 8 && Array.isArray(job.result?.assets) && job.result.assets.length === expectedScenes && job.result?.video_render_status === "ready" && Boolean(job.result?.video_url);
+                  const reviewBlocked = isDailyVideo && (!qaPassed || !visualsReady);
+                  return (
+                    <div className="approval-control">
+                      {reviewBlocked && <span className="job-error">Approval locked: editorial QA must pass, every planned scene visual must be present, and the rendered MP4 must be ready.</span>}
+                      <button type="button" onClick={() => approve(job)} disabled={busyId === job.id || reviewBlocked}>{busyId === job.id ? "Approving…" : "Approve"}</button>
+                    </div>
+                  );
+                })()}
+              </div>
+              <em>{String(job.status).replaceAll("_", " ")}</em>
+            </article>
+          ))}
+      </div>
+      <p className="panel-note">ExempliQ's current automated production path is the science-media workflow. A video can be approved only after editorial QA passes, all planned scene visuals are present and the rendered MP4 is ready. Some visuals may be sourced from Wikimedia Commons under a displayed open licence. Approval is separate from publishing. The available YouTube action uploads approved videos as Private; Instagram and Facebook publishing are not connected in this build. Cloud rendering creates a private narrated MP4 draft for review.</p>
     </section>
   );
 }

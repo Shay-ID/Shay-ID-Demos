@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Media & Commerce Studio",
-  description: "Operations dashboard for the media and digital-product pipelines."
+  title: "ExempliQ | AI-Enabled Learning & Media",
+  description: "ExempliQ creates meaningful content through AI-enabled learning, media and digital products."
 };
 
 export default function RootLayout({ children }) {
