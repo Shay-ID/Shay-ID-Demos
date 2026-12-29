@@ -9,7 +9,8 @@ const exec = promisify(execFile);
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const OWNER_USER_ID = process.env.OWNER_USER_ID;
-const SOURCE_BUCKET = "exempliq-media";\nconst BUCKET = "exempliq-renders";
+const SOURCE_BUCKET = "exempliq-media";
+const BUCKET = "exempliq-renders";
 const headers = { apikey: SERVICE_KEY, Authorization: "Bearer " + SERVICE_KEY, "Content-Type": "application/json" };
 if (!SUPABASE_URL || !SERVICE_KEY || !OWNER_USER_ID) throw new Error("Cloud renderer is missing required Supabase configuration.");
 
