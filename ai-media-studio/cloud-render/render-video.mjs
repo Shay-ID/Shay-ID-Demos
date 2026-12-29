@@ -25,7 +25,8 @@ async function reserve(service, units, limit, period = "day") {
   if (!response.ok) {
     const now = new Date();
     const resetAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
-    throw new QuotaError(service + " ledger unavailable (" + response.status + ")", resetAt);\n  }
+    throw new QuotaError(service + " ledger unavailable (" + response.status + ")", resetAt);
+  }
   const payload = await response.json();
   const row = Array.isArray(payload) ? payload[0] : payload;
   if (!row || row.allowed !== true) throw new QuotaError(service, row?.resets_at || new Date(Date.now() + 86400000).toISOString());
