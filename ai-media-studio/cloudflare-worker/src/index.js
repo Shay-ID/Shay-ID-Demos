@@ -8,7 +8,7 @@ function decodeXml(value) {
     .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
 }
 
-function parseRssItems(xml, source, limit = 8) {
+function parseRssItems(xml, source, limit = 8, sourceType = "google_trends_trending_now") {
   const items = [];
   const matches = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
   for (const item of matches.slice(0, limit)) {
@@ -22,7 +22,7 @@ function parseRssItems(xml, source, limit = 8) {
     const description = field("description").slice(0, 1200);
     const trafficMatch = item.match(/<(?:[a-z0-9_-]+:)?approx_traffic>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?approx_traffic>/i);
     const approxTraffic = trafficMatch ? decodeXml(trafficMatch[1].trim()) : null;
-    if (title) items.push({ source, source_type: "google_trends_trending_now", title, link, published: pubDate, approx_traffic: approxTraffic, context: description });
+    if (title) items.push({ source, source_type: sourceType, title, link, published: pubDate, approx_traffic: approxTraffic, context: description });
   }
   return items;
 }
@@ -41,18 +41,18 @@ function parseAtomEntries(xml, source, limit = 8) {
   return entries;
 }
 
-async function fetchFeed(url, source, parser) {
+async function fetchFeed(url, source, parser, sourceType) {
   try {
     const response = await fetch(url, { headers: { Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml", "User-Agent": "ScienceStoryStudio/1.0 (trend discovery)" }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) return { source, ok: false, status: response.status, items: [] };
     const xml = await response.text();
-    return { source, ok: true, items: parser(xml, source) };
+    return { source, ok: true, items: parser(xml, source, 8, sourceType) };
   } catch (error) {
     return { source, ok: false, error: error?.name || "fetch_failed", items: [] };
   }
 }
 
-async function collectScienceSignals(env, headers) {
+async function collectScienceSignals(env, headers, topicRequest = null) {
   const feeds = [
     ["Google Trends US", "https://trends.google.com/trending/rss?geo=US", parseRssItems],
     ["Google Trends UK", "https://trends.google.com/trending/rss?geo=GB", parseRssItems],
@@ -62,11 +62,16 @@ async function collectScienceSignals(env, headers) {
     ["arXiv quantum physics", "https://export.arxiv.org/api/query?search_query=cat:quant-ph&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries],
     ["arXiv neuroscience", "https://export.arxiv.org/api/query?search_query=cat:q-bio.NC&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries]
   ];
-  const results = await Promise.all(feeds.map(async ([source, url, parser]) => {
+  if (topicRequest?.topic) {
+    const encoded = encodeURIComponent(String(topicRequest.topic).trim().slice(0, 1200));
+    feeds.push(["Google News topic search", "https://news.google.com/rss/search?q=" + encoded + "&hl=en-US&gl=US&ceid=US:en", parseRssItems, "google_news_topic_search"]);
+    feeds.push(["arXiv topic search", "https://export.arxiv.org/api/query?search_query=all:" + encoded + "&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries, "arxiv_topic_search"]);
+  }
+  const results = await Promise.all(feeds.map(async ([source, url, parser, sourceType]) => {
     const service = source.startsWith("Google Trends") ? "google_trends_feed_requests" : "arxiv_feed_requests";
     const limit = source.startsWith("Google Trends") ? 4 : 3;
     await reserveDailyQuota(env, headers, service, 1, limit);
-    return fetchFeed(url, source, parser);
+    return fetchFeed(url, source, parser, sourceType);
   }));
   const collectedAt = new Date().toISOString();
   const items = results.flatMap(result => result.items).slice(0, 50).map((item, index) => ({ source_id: "S" + String(index + 1).padStart(3, "0"), ...item }));
@@ -498,8 +503,15 @@ async function processQueuedJob(env) {
       baseInstructions.push("You are executing the " + pipelineStage.capability + " stage of the daily science-video workflow. Previous stage outputs are provided in the payload and must be treated as working material, not automatically as verified facts. Complete only this stage's role. Never skip quality gates or claim video rendering.");
     }
     if (job.capability === 'trend_research') {
-      baseInstructions.push(
-        'For science trend-opportunity research, cover all three editorial pillars: space and astronomy; the human brain, body and consciousness; and physics, quantum science and counterintuitive experiments. Do not drift into war or general history unless the science is central.',
+      const ownerTopic = job.payload?.research_request?.topic;
+      if (ownerTopic) {
+        baseInstructions.push(
+          'This is owner-requested topic research. Focus on the exact topic supplied in research_request.topic. Do not force the report into the studio science pillars unless the requested topic is actually about them. Use topic-specific Google News RSS and arXiv search results when present, alongside cross-market Google Trends feeds. Distinguish reported coverage from measured search interest and scientific papers.',
+          'Produce a source-led report, not unrelated science-video ideas. Prioritise recent relevant source entries, include exact source IDs and URLs, dates and source names, compare conflicting accounts where available, and explicitly flag gaps. If feeds return little relevant material, say so rather than padding the report.'
+        );
+      } else {
+        baseInstructions.push(
+          'For science trend-opportunity research, cover all three editorial pillars: space and astronomy; the human brain, body and consciousness; and physics, quantum science and counterintuitive experiments. Do not drift into war or general history unless the science is central.',
         'Do not claim a topic is currently trending or rising unless current platform or search-trend evidence is supplied in the input. If no live trend evidence is supplied, explicitly title the report SCIENCE CONTENT OPPORTUNITY SCAN, not TREND REPORT, and state that trend validation is pending.',
         'The live_trend_signals payload contains fetched Google Trends RSS items for the US, UK, Canada and Germany plus recent arXiv submissions in astronomy, quantum physics and neuroscience. Treat Google Trends items as search-interest signals only; do not infer video-platform popularity, view counts, or growth rates from them. Treat arXiv items as scientific discovery leads, not evidence of audience demand or proof that a paper is correct.',
         'Use only supplied feed entries as live evidence. Every scientific paper claim must cite its exact source ID in the form [[S001]], exact title and supplied URL. Every audience-demand claim must cite a Google Trends source ID and its supplied traffic bucket when present; otherwise write NO MEASURED DEMAND SIGNAL. Never cite arXiv as audience demand. A paper abstract supports only what it actually states. Do not infer sample sizes, causal effects, experimental outcomes or practical applications absent from the supplied abstract. If no relevant Google Trends items exist, state that trend validation is pending. Never fabricate trend metrics or sources.',
@@ -507,9 +519,10 @@ async function processQueuedJob(env) {
         'For each candidate, include: curiosity hook; scientific explanation; key factual claims; evidence status (SUPPORTED BY PROVIDED SOURCE, ESTABLISHED BACKGROUND KNOWLEDGE, or UNVERIFIED LEAD); source names only when genuinely known; SOURCE NEEDED where appropriate; concrete verification steps; audience appeal; 60-90 second concept; and risk note.',
         'Score each candidate from 1-5 for curiosity, visual potential, evergreen appeal, and production feasibility. Do not score current demand or competition without supplied trend data.',
         'Do not invent a source list to make a story look researched. Prefer fewer defensible ideas over sensational unsupported claims.'
-      );
+        );
+      }
     }
-    const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals(env, headers) : null;
+    const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals(env, headers, job.payload?.research_request || null) : null;
     const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}), ...(pipeline ? { previous_stage_outputs: pipeline.outputs || [] } : {}) };
     if (pipelineStage?.capability === "story_development") {
       baseInstructions.push("Create a script from the prior research-stage output. Retain its source IDs exactly and label every unsupported statement. Do not convert an unsupported claim into a fact merely because it appeared in an earlier draft or QA feedback.");
