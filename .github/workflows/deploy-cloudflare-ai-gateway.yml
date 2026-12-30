@@ -1,6 +1,12 @@
 name: Deploy Cloudflare AI gateway
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "ai-media-studio/cloudflare-worker/**"
+      - ".github/workflows/deploy-cloudflare-ai-gateway.yml"
   workflow_dispatch:
     inputs:
       source_ref:
