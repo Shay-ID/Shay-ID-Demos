@@ -68,8 +68,8 @@ async function collectScienceSignals(env, headers, topicRequest = null) {
     feeds.push(["arXiv topic search", "https://export.arxiv.org/api/query?search_query=all:" + encoded + "&start=0&max_results=8&sortBy=submittedDate&sortOrder=descending", parseAtomEntries, "arxiv_topic_search"]);
   }
   const results = await Promise.all(feeds.map(async ([source, url, parser, sourceType]) => {
-    const service = source.startsWith("Google Trends") ? "google_trends_feed_requests" : "arxiv_feed_requests";
-    const limit = source.startsWith("Google Trends") ? 4 : 3;
+    const service = source.startsWith("Google Trends") ? "google_trends_feed_requests" : source.startsWith("Google News") ? "google_news_feed_requests" : "arxiv_feed_requests";
+    const limit = source.startsWith("Google Trends") ? 4 : source.startsWith("Google News") ? 1 : source === "arXiv topic search" ? 4 : 3;
     await reserveDailyQuota(env, headers, service, 1, limit);
     return fetchFeed(url, source, parser, sourceType);
   }));
@@ -507,7 +507,8 @@ async function processQueuedJob(env) {
       if (ownerTopic) {
         baseInstructions.push(
           'This is owner-requested topic research. Focus on the exact topic supplied in research_request.topic. Do not force the report into the studio science pillars unless the requested topic is actually about them. Use topic-specific Google News RSS and arXiv search results when present, alongside cross-market Google Trends feeds. Distinguish reported coverage from measured search interest and scientific papers.',
-          'Produce a source-led report, not unrelated science-video ideas. Prioritise recent relevant source entries, include exact source IDs and URLs, dates and source names, compare conflicting accounts where available, and explicitly flag gaps. If feeds return little relevant material, say so rather than padding the report.'
+          'Produce a source-led report, not unrelated science-video ideas. Prioritise recent relevant source entries, include exact source IDs and URLs, dates and source names, compare conflicting accounts where available, and explicitly flag gaps. If feeds return little relevant material, say so rather than padding the report.',
+          'Apply the requested research depth: quick means a concise scan of the strongest available findings and gaps; deep means fuller evidence comparison, implications and counterarguments; investigative means careful cross-checking of primary sources, conflicting accounts, chronology and unresolved questions. Never imply exhaustive coverage when only the supplied feeds were queried.'
         );
       } else {
         baseInstructions.push(
