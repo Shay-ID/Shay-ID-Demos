@@ -541,7 +541,7 @@ async function processQueuedJob(env) {
       const noSourceSave = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
         method: "PATCH", headers,
         body: JSON.stringify({
-          status: "needs_review",
+          status: "failed",
           result: {
             output: noSourceOutput,
             agent_id: job.agent_id,
