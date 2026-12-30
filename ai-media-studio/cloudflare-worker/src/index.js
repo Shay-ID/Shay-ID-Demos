@@ -531,6 +531,37 @@ async function processQueuedJob(env) {
       }
     }
     const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals(env, headers, job.payload?.research_request || null) : null;
+    if (trendSignals && trendSignals.items.length === 0) {
+      const allFeedsQuotaBlocked = trendSignals.feeds.length > 0 && trendSignals.feeds.every(feed => feed.error === "quota_exhausted");
+      if (allFeedsQuotaBlocked) {
+        const resetAt = trendSignals.feeds.map(feed => feed.quota_reset_at).filter(Boolean).sort()[0] || nextUtcReset();
+        throw new QuotaLimitError("all research feeds", resetAt, 0);
+      }
+      const noSourceOutput = "RESEARCH PAUSED FOR EVIDENCE\n\nNo source entries were returned by the available research feeds. The AI drafting and evidence-audit calls were deliberately skipped to avoid spending quota on an unsupported report.\n\nFeed status:\n" + trendSignals.feeds.map(feed => "- " + feed.source + ": " + (feed.error || (feed.ok ? "no entries returned" : "fetch unavailable"))).join("\n") + "\n\nThis job requires a fresh source collection before research can proceed. No claims have been generated and nothing is approved for production or publishing.";
+      const noSourceSave = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
+        method: "PATCH", headers,
+        body: JSON.stringify({
+          status: "needs_review",
+          result: {
+            output: noSourceOutput,
+            agent_id: job.agent_id,
+            model: null,
+            usage: null,
+            trend_signal_metadata: {
+              collected_at: trendSignals.collected_at,
+              feeds: trendSignals.feeds,
+              item_count: 0,
+              evidence_audit: { reference_check: "BLOCKED_NO_SOURCE_IDS", cited_source_ids: [], invalid_source_ids: [], source_urls_present: [], source_registry_count: 0 }
+            }
+          },
+          error_message: "No research sources were returned. AI generation was skipped; review feed availability before retrying.",
+          finished_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        })
+      });
+      if (!noSourceSave.ok) throw new Error("Could not save the no-source research hold: " + noSourceSave.status);
+      return;
+    }
     const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}), ...(pipeline ? { previous_stage_outputs: pipeline.outputs || [] } : {}) };
     if (pipelineStage?.capability === "story_development") {
       baseInstructions.push("Create a script from the prior research-stage output. Retain its source IDs exactly and label every unsupported statement. Do not convert an unsupported claim into a fact merely because it appeared in an earlier draft or QA feedback.");
