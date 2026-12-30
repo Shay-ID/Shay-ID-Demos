@@ -116,6 +116,7 @@ export default function JobQueue() {
   const review = jobs.filter(job => job.status === "needs_review");
   const active = jobs.filter(job => ["queued", "running"].includes(job.status));
   return (
+    <>
     <section className="panel topic-studio" id="topic-studio">
       <div className="panel-heading">
         <div><span className="eyebrow">OWNER-LED RESEARCH</span><h2>Topic Studio</h2></div>
@@ -201,5 +202,6 @@ export default function JobQueue() {
       </div>
       <p className="panel-note">ExempliQ's current automated production path is the science-media workflow. A video can be approved only after editorial QA passes, all planned scene visuals are present and the rendered MP4 is ready. Some visuals may be sourced from Wikimedia Commons under a displayed open licence. Approval is separate from publishing. The available YouTube action uploads approved videos as Private; Instagram and Facebook publishing are not connected in this build. Cloud rendering creates a private narrated MP4 draft for review.</p>
     </section>
+    </>
   );
 }
