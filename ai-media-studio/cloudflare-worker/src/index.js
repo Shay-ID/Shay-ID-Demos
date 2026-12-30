@@ -495,7 +495,7 @@ async function processQueuedJob(env) {
     const pipelineStage = pipeline && DAILY_SCIENCE_PIPELINE[pipeline.stage_index];
     if (pipeline && !pipelineStage) throw new Error("Pipeline stage is invalid.");
     if (pipelineStage) {
-      baseInstructions.push("You are executing stage " + (pipeline.stage_index + 1) + " of 4 in the daily science-video workflow. Previous stage outputs are provided in the payload and must be treated as working material, not automatically as verified facts. Complete only this stage's role. Never skip quality gates or claim video rendering.");
+      baseInstructions.push("You are executing the " + pipelineStage.capability + " stage of the daily science-video workflow. Previous stage outputs are provided in the payload and must be treated as working material, not automatically as verified facts. Complete only this stage's role. Never skip quality gates or claim video rendering.");
     }
     if (job.capability === 'trend_research') {
       baseInstructions.push(
@@ -511,8 +511,11 @@ async function processQueuedJob(env) {
     }
     const trendSignals = job.capability === 'trend_research' ? await collectScienceSignals(env, headers) : null;
     const enrichedPayload = { ...(job.payload || {}), ...(trendSignals ? { live_trend_signals: trendSignals } : {}), ...(pipeline ? { previous_stage_outputs: pipeline.outputs || [] } : {}) };
-    if (pipelineStage?.capability === "story_development") baseInstructions.push("Create a script from the prior research-stage output. Retain its source IDs exactly and label every unsupported statement.");
-    if (pipelineStage?.capability === "editorial_quality_review") baseInstructions.push("Review both previous research and script outputs. Start with exactly QA_DECISION: PASS or QA_DECISION: REVISE. Never treat source traceability as proof of scientific truth.");
+    if (pipelineStage?.capability === "story_development") {
+      baseInstructions.push("Create a script from the prior research-stage output. Retain its source IDs exactly and label every unsupported statement. Do not convert an unsupported claim into a fact merely because it appeared in an earlier draft or QA feedback.");
+      if ((pipeline.revision_count || 0) > 0) baseInstructions.push("This is automatic revision cycle " + pipeline.revision_count + " of at most 2. Read the most recent editorial QA feedback in previous_stage_outputs and revise the latest script to address every critical issue. Remove unsupported numerical comparisons and claims instead of guessing or adding new ones. Preserve only claims supported by the research output; if a claim lacks a supplied source, omit it or clearly qualify it as an unverified estimate and keep it out of the narration. Return the complete corrected script and publishing metadata.");
+    }
+    if (pipelineStage?.capability === "editorial_quality_review") baseInstructions.push("Review the research and the latest story-development output, not superseded drafts. Start with exactly QA_DECISION: PASS or QA_DECISION: REVISE. Never treat source traceability as proof of scientific truth. Do not demand that unsupported claims be added: require unsupported claims to be removed, narrowed, or explicitly qualified. Do not introduce new factual claims or recommend unsupported numerical comparisons.");
     if (pipelineStage?.capability === "visual_asset_production") baseInstructions.push("Generate 4-8 JSON scene objects based on the distinct visual beats in the script. Match each image prompt to its exact narration beat, avoid repetitive filler, and maintain a consistent visual direction. The image pipeline tries Cloudflare generation first, then the free AI Horde volunteer network using its Apache-2.0 FLUX.1-Schnell fp8 (Compact) model, and finally a clearly labelled openly licensed Wikimedia Commons image if generation is unavailable. Never claim audio or video rendering.");
     const mainInput = { messages: [{ role: 'system', content: baseInstructions.join(' ') }, { role: 'user', content: 'Agent: ' + job.agent_id + '\nCapability: ' + job.capability + '\nObjective:\n' + job.objective + '\nPayload and retrieved source signals:\n' + JSON.stringify(enrichedPayload) }], max_completion_tokens: 3000, chat_template_kwargs: { enable_thinking: false }, temperature: 0.3 };
     // A visual stage can pause after any scene reaches its service quota. Reuse
@@ -559,8 +562,35 @@ async function processQueuedJob(env) {
         '\n- This checks citation traceability only. It does not independently establish scientific truth, peer review, or publication readiness. Human editorial fact-check remains required.';
     }
     if (pipelineStage?.capability === "editorial_quality_review" && !/^QA_DECISION:\s*PASS\b/im.test(output)) {
-      const reviewOutput = "DAILY SCIENCE VIDEO PIPELINE\n\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\n" + stage.output).join("\n\n---\n\n") + "\n\n---\nEDITORIAL QA · " + job.agent_id + "\n" + output + "\n\nVisual production was held because QA did not explicitly pass.";
-      const held = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: reviewOutput, pipeline: { id: pipeline.id, stages_completed: 3, qa_gate: "REVISE_OR_UNCLEAR", visual_assets_generated: false } }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
+      const revisionCount = Number(pipeline.revision_count || 0);
+      if (/^QA_DECISION:\s*REVISE\b/im.test(output) && revisionCount < 2) {
+        const revisionPipeline = {
+          id: pipeline.id,
+          stage_index: 1,
+          revision_count: revisionCount + 1,
+          outputs: [...(pipeline.outputs || []), { stage: 2, agent_id: job.agent_id, capability: "editorial_quality_review", output, completed_at: new Date().toISOString() }]
+        };
+        const revisionObjective = "Revise the latest science video script using the immediately preceding editorial QA feedback. Address every critical issue, remove unsupported claims and numerical comparisons, preserve source traceability, and return a complete corrected script plus accurate publishing metadata. Do not add claims merely to satisfy a reviewer.";
+        const revise = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
+          method: "PATCH", headers,
+          body: JSON.stringify({
+            status: "queued",
+            agent_id: "media_studio",
+            capability: "story_development",
+            objective: revisionObjective,
+            payload: { ...(job.payload || {}), pipeline: revisionPipeline },
+            result: null,
+            error_message: null,
+            started_at: null,
+            finished_at: null,
+            updated_at: new Date().toISOString()
+          })
+        });
+        if (!revise.ok) throw new Error("Could not queue the automatic script revision: " + revise.status);
+        return;
+      }
+      const reviewOutput = "DAILY SCIENCE VIDEO PIPELINE\n\n" + (pipeline.outputs || []).map(stage => "STAGE " + (stage.stage + 1) + " · " + stage.agent_id + "\n" + stage.output).join("\n\n---\n\n") + "\n\n---\nEDITORIAL QA · " + job.agent_id + "\n" + output + "\n\nVisual production was held because QA did not explicitly pass. Automatic revision cycles used: " + revisionCount + " of 2.";
+      const held = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, { method: "PATCH", headers, body: JSON.stringify({ status: "needs_review", result: { output: reviewOutput, pipeline: { id: pipeline.id, stages_completed: 3, revision_count: revisionCount, qa_gate: "REVISE_OR_UNCLEAR", visual_assets_generated: false } }, finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), error_message: null }) });
       if (!held.ok) throw new Error("Could not save QA hold: " + held.status);
       return;
     }
@@ -587,7 +617,7 @@ async function processQueuedJob(env) {
     if (pipelineStage && pipeline.stage_index < DAILY_SCIENCE_PIPELINE.length - 1) {
       const nextIndex = pipeline.stage_index + 1;
       const nextStage = DAILY_SCIENCE_PIPELINE[nextIndex];
-      const nextPipeline = { id: pipeline.id, stage_index: nextIndex, outputs: [...(pipeline.outputs || []), { stage: pipeline.stage_index, agent_id: job.agent_id, capability: job.capability, output, completed_at: new Date().toISOString() }] };
+      const nextPipeline = { id: pipeline.id, stage_index: nextIndex, revision_count: Number(pipeline.revision_count || 0), outputs: [...(pipeline.outputs || []), { stage: pipeline.stage_index, agent_id: job.agent_id, capability: job.capability, output, completed_at: new Date().toISOString() }] };
       const advance = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
         method: "PATCH",
         headers,
