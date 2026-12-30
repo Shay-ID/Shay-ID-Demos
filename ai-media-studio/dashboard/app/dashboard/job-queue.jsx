@@ -14,6 +14,9 @@ export default function JobQueue() {
   const [message, setMessage] = useState("");
   const [busyId, setBusyId] = useState("");
   const [youtubeConfigured, setYoutubeConfigured] = useState(false);
+  const [topic, setTopic] = useState("");
+  const [researchDepth, setResearchDepth] = useState("deep");
+  const [topicBusy, setTopicBusy] = useState(false);
 
   const loadJobs = useCallback(async () => {
     const response = await fetch("/api/jobs", { cache: "no-store", headers: { Accept: "application/json" } });
@@ -37,6 +40,40 @@ export default function JobQueue() {
     const timer = window.setInterval(refresh, 15000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
+
+  async function submitTopic(event) {
+    event.preventDefault();
+    const cleanTopic = topic.trim();
+    if (cleanTopic.length < 8) { setMessage("Please enter a specific topic (at least 8 characters)."); return; }
+    setTopicBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/jobs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          agent_id: "media_trend_intelligence",
+          capability: "trend_research",
+          objective: [
+            "OWNER-REQUESTED TOPIC RESEARCH",
+            "Research this exact topic: " + cleanTopic,
+            "Research depth: " + researchDepth,
+            "Produce a source-traceable research report, not a video script or publishing package.",
+            "Prioritise the requested topic. Separate current reporting/search-interest signals from scientific papers and established background knowledge.",
+            "Include an executive summary, key findings, known vs uncertain, dated evidence, source links, counterarguments, implications and follow-up questions.",
+            "Never invent sources, statistics, quotes or URLs. Flag gaps and claims needing human verification."
+          ].join("\n"),
+          payload: { research_request: { topic: cleanTopic, depth: researchDepth, output_mode: "research_report", owner_requested: true } }
+        })
+      });
+      const result = await readResponse(response);
+      setTopic("");
+      setMessage("Research request queued. It uses the existing Trend Intelligence agent and the same quota controls. The report will appear below for owner review.");
+      await loadJobs();
+    } catch (error) {
+      setMessage(error.message || "The research request could not be queued.");
+    } finally { setTopicBusy(false); }
+  }
 
   async function uploadToYouTube(job) {
     setBusyId(job.id);
@@ -79,6 +116,28 @@ export default function JobQueue() {
   const review = jobs.filter(job => job.status === "needs_review");
   const active = jobs.filter(job => ["queued", "running"].includes(job.status));
   return (
+    <>
+    <section className="panel topic-studio" id="topic-studio">
+      <div className="panel-heading">
+        <div><span className="eyebrow">OWNER-LED RESEARCH</span><h2>Topic Studio</h2></div>
+        <span className="count neutral">Research only</span>
+      </div>
+      <p className="workbench-intro">Give ExempliQ a topic and let Trend Intelligence build a source-traceable research report. This does not start video production or publish anything.</p>
+      <form className="topic-form" onSubmit={submitTopic}>
+        <label htmlFor="research-topic">What should the agent research?</label>
+        <textarea id="research-topic" value={topic} onChange={event => setTopic(event.target.value)} maxLength={1200} rows={3} placeholder="Example: How artificial intelligence is changing education in Europe" required />
+        <div className="topic-form-bottom">
+          <label htmlFor="research-depth">Research depth</label>
+          <select id="research-depth" value={researchDepth} onChange={event => setResearchDepth(event.target.value)}>
+            <option value="quick">Quick scan</option>
+            <option value="deep">Deep research</option>
+            <option value="investigative">Investigative review</option>
+          </select>
+          <button type="submit" disabled={topicBusy || topic.trim().length < 8}>{topicBusy ? "Queuing research…" : "Research this topic"}</button>
+        </div>
+      </form>
+      <p className="panel-note">Uses existing Trend Intelligence and the configured free-tier quota ledger. Source coverage depends on topic relevance and feed availability. Reports are evidence-traceable, not a substitute for expert fact-checking.</p>
+    </section>
     <section className="panel queue-panel" id="approvals">
       <div className="panel-heading">
         <div><span className="eyebrow">OWNER CONTROL</span><h2>Approval centre</h2></div>
@@ -143,5 +202,6 @@ export default function JobQueue() {
       </div>
       <p className="panel-note">ExempliQ's current automated production path is the science-media workflow. A video can be approved only after editorial QA passes, all planned scene visuals are present and the rendered MP4 is ready. Some visuals may be sourced from Wikimedia Commons under a displayed open licence. Approval is separate from publishing. The available YouTube action uploads approved videos as Private; Instagram and Facebook publishing are not connected in this build. Cloud rendering creates a private narrated MP4 draft for review.</p>
     </section>
+    </>
   );
 }
