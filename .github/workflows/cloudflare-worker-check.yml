@@ -1,0 +1,26 @@
+name: Cloudflare Worker Check
+
+on:
+  push:
+    paths:
+      - "ai-media-studio/cloudflare-worker/**"
+      - ".github/workflows/cloudflare-worker-check.yml"
+  pull_request:
+    paths:
+      - "ai-media-studio/cloudflare-worker/**"
+      - ".github/workflows/cloudflare-worker-check.yml"
+
+jobs:
+  syntax-and-scheduler-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Worker JavaScript syntax
+        working-directory: ai-media-studio/cloudflare-worker
+        run: node --check src/index.js
+      - name: Test daily pipeline scheduler
+        working-directory: ai-media-studio/cloudflare-worker
+        run: node --test test/scheduler.test.mjs
