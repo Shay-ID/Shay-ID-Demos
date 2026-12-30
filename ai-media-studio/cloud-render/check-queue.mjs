@@ -1,0 +1,22 @@
+import { appendFile } from "node:fs/promises";
+const url = process.env.SUPABASE_URL;
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const owner = process.env.OWNER_USER_ID;
+if (!url || !key || !owner) throw new Error("Queue check is missing Supabase configuration.");
+const query = new URLSearchParams({ select: "id,result,payload,created_at", owner_id: "eq." + owner, status: "eq.needs_review", order: "created_at.asc", limit: "20" });
+const response = await fetch(url + "/rest/v1/jobs?" + query, { headers: { apikey: key, Authorization: "Bearer " + key } });
+if (!response.ok) throw new Error("Could not inspect render queue: " + response.status);
+const jobs = await response.json();
+const now = Date.now();
+const pending = jobs.some(item => {
+  const result = item.result || {};
+  if (item.payload?.pipeline?.id !== "daily_science_video" || result.pipeline?.visual_assets_generated !== true) return false;
+  const state = result.video_render_status;
+  if (!state || state === "queued") return true;
+  if (state === "quota_paused") return !result.video_render_resets_at || Date.parse(result.video_render_resets_at) <= now;
+  if (state === "failed") return (result.video_render_attempts || 0) < 2 && (!result.video_render_retry_at || Date.parse(result.video_render_retry_at) <= now);
+  if (state === "rendering") return (result.video_render_attempts || 0) < 2 && Date.parse(result.video_render_started_at || 0) < now - 45 * 60 * 1000;
+  return false;
+});
+await appendFile(process.env.GITHUB_OUTPUT, "pending=" + (pending ? "true" : "false") + "\n");
+console.log(pending ? "A completed video is waiting for cloud rendering." : "No cloud-render work is waiting.");
