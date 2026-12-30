@@ -70,14 +70,21 @@ async function collectScienceSignals(env, headers, topicRequest = null) {
   const results = await Promise.all(feeds.map(async ([source, url, parser, sourceType]) => {
     const service = source.startsWith("Google Trends") ? "google_trends_feed_requests" : source.startsWith("Google News") ? "google_news_feed_requests" : "arxiv_feed_requests";
     const limit = source.startsWith("Google Trends") ? 4 : source.startsWith("Google News") ? 1 : source === "arXiv topic search" ? 4 : 3;
-    await reserveDailyQuota(env, headers, service, 1, limit);
+    try {
+      await reserveDailyQuota(env, headers, service, 1, limit);
+    } catch (error) {
+      // Exhausting one feed's allowance must not block unrelated feeds.
+      // Reservation-system failures still stop the job safely.
+      if (error?.name !== "QuotaLimitError") throw error;
+      return { source, ok: false, error: "quota_exhausted", quota_reset_at: error.resetAt, items: [] };
+    }
     return fetchFeed(url, source, parser, sourceType);
   }));
   const collectedAt = new Date().toISOString();
   const items = results.flatMap(result => result.items).slice(0, 50).map((item, index) => ({ source_id: "S" + String(index + 1).padStart(3, "0"), ...item }));
   return {
     collected_at: collectedAt,
-    feeds: results.map(({ source, ok, status, error, items }) => ({ source, ok, status: status || null, error: error || null, item_count: items.length })),
+    feeds: results.map(({ source, ok, status, error, quota_reset_at, items }) => ({ source, ok, status: status || null, error: error || null, quota_reset_at: quota_reset_at || null, item_count: items.length })),
     items
   };
 }
