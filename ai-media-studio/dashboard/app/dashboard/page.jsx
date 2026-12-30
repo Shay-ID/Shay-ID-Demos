@@ -22,6 +22,7 @@ export default async function DashboardPage() {
         <div className="nav-label">WORKSPACE</div>
         <a className="nav-item" href="#overview">◫ &nbsp; Overview</a>
         <a className="nav-item" href="#pipelines">▤ &nbsp; Content engine</a>
+        <a className="nav-item" href="#topic-studio">⌕ &nbsp; Topic Studio</a>
         <a className="nav-item" href="#approvals">✓ &nbsp; Approvals</a>
         <a className="nav-item" href="#operations">⌁ &nbsp; Operations</a>
         <div className="sidebar-bottom"><div className="owner-card"><div className="owner-avatar">O</div><div><strong>Owner workspace</strong><span>{user.email}</span></div></div><span className="version">BUILD 0.3 · PRIVATE</span></div>
