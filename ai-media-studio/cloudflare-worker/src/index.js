@@ -617,7 +617,7 @@ async function processQueuedJob(env) {
     if (pipelineStage && pipeline.stage_index < DAILY_SCIENCE_PIPELINE.length - 1) {
       const nextIndex = pipeline.stage_index + 1;
       const nextStage = DAILY_SCIENCE_PIPELINE[nextIndex];
-      const nextPipeline = { id: pipeline.id, stage_index: nextIndex, outputs: [...(pipeline.outputs || []), { stage: pipeline.stage_index, agent_id: job.agent_id, capability: job.capability, output, completed_at: new Date().toISOString() }] };
+      const nextPipeline = { id: pipeline.id, stage_index: nextIndex, revision_count: Number(pipeline.revision_count || 0), outputs: [...(pipeline.outputs || []), { stage: pipeline.stage_index, agent_id: job.agent_id, capability: job.capability, output, completed_at: new Date().toISOString() }] };
       const advance = await fetch(env.SUPABASE_URL + "/rest/v1/jobs?id=eq." + job.id, {
         method: "PATCH",
         headers,
